@@ -130,7 +130,7 @@ export const navLinks = [
   { label: 'Contact Us', href: '#contact' },
 ];
 
-const nationalPhoneNumber = '8000632162';
+const nationalPhoneNumber = '9636032340';
 const countryDialingCode = '91';
 
 export const contact = {
