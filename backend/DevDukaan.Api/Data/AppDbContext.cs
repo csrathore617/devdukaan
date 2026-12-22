@@ -10,6 +10,8 @@ public class AppDbContext : DbContext
     }
 
     public DbSet<AdminUser> AdminUsers => Set<AdminUser>();
+    public DbSet<CareerPilotUser> CareerPilotUsers => Set<CareerPilotUser>();
+    public DbSet<CareerPilotProfile> CareerPilotProfiles => Set<CareerPilotProfile>();
     public DbSet<ServiceItem> Services => Set<ServiceItem>();
     public DbSet<ProjectItem> Projects => Set<ProjectItem>();
     public DbSet<Inquiry> Inquiries => Set<Inquiry>();
@@ -20,8 +22,13 @@ public class AppDbContext : DbContext
         modelBuilder.Entity<ProjectItem>().HasIndex(x => x.Slug).IsUnique();
         modelBuilder.Entity<AdminUser>().HasIndex(x => x.UserName).IsUnique();
         modelBuilder.Entity<AdminUser>().HasIndex(x => x.Email).IsUnique();
+        modelBuilder.Entity<CareerPilotUser>().HasIndex(x => x.Email).IsUnique();
+        modelBuilder.Entity<CareerPilotProfile>().HasKey(x => x.UserId);
         modelBuilder.Entity<Inquiry>().HasIndex(x => x.ReferenceId).IsUnique();
 
+        modelBuilder.Entity<CareerPilotUser>().Property(x => x.Email).HasMaxLength(256);
+        modelBuilder.Entity<CareerPilotUser>().Property(x => x.DisplayName).HasMaxLength(120);
+        modelBuilder.Entity<CareerPilotUser>().Property(x => x.PasswordHash).HasMaxLength(100);
         modelBuilder.Entity<ServiceItem>().Property(x => x.Name).HasMaxLength(200);
         modelBuilder.Entity<ServiceItem>().Property(x => x.Slug).HasMaxLength(200);
         modelBuilder.Entity<ProjectItem>().Property(x => x.Name).HasMaxLength(200);

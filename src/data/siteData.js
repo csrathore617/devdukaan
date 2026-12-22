@@ -123,6 +123,7 @@ export const processSteps = [
 export const navLinks = [
   { label: 'Home', href: '#home' },
   { label: 'Services', href: '#services' },
+  { label: 'CareerPilot', href: '/careerpilot' },
   { label: 'Our Work', href: '#portfolio' },
   { label: 'Technologies', href: '#technologies' },
   { label: 'About Us', href: '#about' },

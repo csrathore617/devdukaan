@@ -25,9 +25,11 @@ export default function Header({ onQuote }) {
   }, [open]);
 
   const handleNav = (e, href) => {
-    e.preventDefault();
     setOpen(false);
-    scrollToSection(href);
+    if (href.startsWith('#')) {
+      e.preventDefault();
+      scrollToSection(href);
+    }
   };
 
   return (

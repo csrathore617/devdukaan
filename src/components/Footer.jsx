@@ -8,6 +8,7 @@ const quickLinks = [
   { label: 'Home', href: '#home' },
   { label: 'About Us', href: '#about' },
   { label: 'Services', href: '#services' },
+  { label: 'CareerPilot', href: '/careerpilot' },
   { label: 'Our Work', href: '#portfolio' },
   { label: 'Contact Us', href: '#contact' },
 ];
@@ -20,8 +21,10 @@ const serviceLinks = [
 export default function Footer() {
   const year = new Date().getFullYear();
   const handleNav = (e, href) => {
-    e.preventDefault();
-    scrollToSection(href);
+    if (href.startsWith('#')) {
+      e.preventDefault();
+      scrollToSection(href);
+    }
   };
 
   return (

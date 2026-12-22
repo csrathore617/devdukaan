@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "dev:api": "dotnet run --project backend/DevDukaan.Api/DevDukaan.Api.csproj --launch-profile http",
     "build": "vite build && node scripts/generate-seo-pages.js",
     "lint": "eslint .",
     "preview": "vite preview"

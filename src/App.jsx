@@ -21,6 +21,7 @@ import ServiceRibbons from './components/ServiceRibbons';
 import PackagesSection from './components/PackagesSection';
 import PrivacyPolicy from './pages/PrivacyPolicy';
 import Terms from './pages/Terms';
+import CareerPilot from './pages/CareerPilot';
 
 const PAGE_METADATA = {
   '/': {
@@ -35,6 +36,22 @@ const PAGE_METADATA = {
     title: 'Terms & Conditions | DevDukaan.in',
     description: 'Review the terms for DevDukaan.in website, web application, mobile application and software development services.',
   },
+  '/careerpilot': {
+    title: 'CareerPilot | AI-Powered Job Discovery by DevDukaan',
+    description: 'Discover CareerPilot, DevDukaan’s planned career management workspace for job discovery, application tracking and resume organization.',
+  },
+  '/careerpilot/login': {
+    title: 'CareerPilot Login | DevDukaan',
+    description: 'Create a CareerPilot account or sign in to your DevDukaan CareerPilot workspace.',
+  },
+  '/careerpilot/signup': {
+    title: 'Create a CareerPilot Account | DevDukaan',
+    description: 'Create your DevDukaan CareerPilot account.',
+  },
+  '/careerpilot/android': {
+    title: 'CareerPilot Android App | DevDukaan',
+    description: 'CareerPilot for Android is not published yet. Download information will be shared here when an APK is available.',
+  },
 };
 
 export default function App() {
@@ -47,7 +64,10 @@ export default function App() {
     const canonicalUrl = `https://www.devdukaan.in${metadataPath === '/' ? '/' : metadataPath}`;
     document.title = pageMetadata.title;
     document.querySelector('meta[name="description"]')?.setAttribute('content', pageMetadata.description);
-    document.querySelector('meta[name="robots"]')?.setAttribute('content', 'index, follow');
+    const robots = metadataPath === '/careerpilot/login' || metadataPath === '/careerpilot/signup' || metadataPath === '/careerpilot/app'
+      ? 'noindex, nofollow'
+      : 'index, follow';
+    document.querySelector('meta[name="robots"]')?.setAttribute('content', robots);
     document.querySelector('link[rel="canonical"]')?.setAttribute('href', canonicalUrl);
     document.querySelector('meta[property="og:title"]')?.setAttribute('content', pageMetadata.title);
     document.querySelector('meta[property="og:description"]')?.setAttribute('content', pageMetadata.description);
@@ -83,6 +103,9 @@ export default function App() {
 
   if (path === '/privacy-policy') return <PrivacyPolicy />;
   if (path === '/terms') return <Terms />;
+  if (path === '/careerpilot' || path.startsWith('/careerpilot/')) {
+    return <CareerPilot path={path} />;
+  }
 
   return (
     <>

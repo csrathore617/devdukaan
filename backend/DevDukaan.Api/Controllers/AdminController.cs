@@ -117,7 +117,7 @@ public class AdminController : ControllerBase
 
     private string GenerateJwtToken(AdminUser user)
     {
-        var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(_configuration["JwtSettings:Key"] ?? "ChangeThisKeyToAStrongProductionKey1234567890"));
+        var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(_configuration["JwtSettings:Key"]!));
         var creds = new SigningCredentials(key, SecurityAlgorithms.HmacSha256);
 
         var claims = new[]
