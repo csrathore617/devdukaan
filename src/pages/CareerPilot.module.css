@@ -148,6 +148,34 @@
 .profilePanel { margin-bottom: 20px; padding: 26px; border: 1px solid #e5eaf4; border-radius: 14px; background: #fff; box-shadow: 0 8px 26px #26395e08; }
 .profilePanelHeading h2 { margin: 8px 0 6px; color: #27364e; font-size: 19px; }
 .profilePanelHeading p { margin: 0; color: #7b899d; font-size: 10px; line-height: 1.7; }
+.linkedinStatus { margin: 15px 0 0; color: #7b899d; font-size: 10px; line-height: 1.7; }
+.linkedinConnection { display: flex; align-items: center; justify-content: space-between; gap: 15px; margin-top: 16px; }
+.linkedinConnection p { margin: 0; color: #526179; font-size: 10px; }
+.linkedinActions { margin-top: 16px; }
+.linkedinButton { min-height: 38px; display: inline-flex; align-items: center; gap: 8px; padding: 0 13px; color: #fff; border: 0; border-radius: 8px; background: #0a66c2; font-size: 10px; font-weight: 700; cursor: pointer; }
+.linkedinButton:disabled { opacity: .65; cursor: wait; }
+.linkedinButton:disabled[title] { cursor: not-allowed; }
+.linkedinActions .linkedinStatus { margin-top: 9px; }
+.jobSearchForm { display: flex; align-items: flex-end; gap: 12px; margin: 18px 0; }
+.jobSearchForm label, .contactSearchForm label { min-width: 180px; display: grid; flex: 1; gap: 6px; color: #46556d; font-size: 9px; font-weight: 750; }
+.jobSearchForm input, .contactSearchForm input { width: 100%; min-height: 38px; padding: 9px 10px; color: #34425a; border: 1px solid #dfe5ef; border-radius: 7px; background: #fff; font: inherit; font-size: 10px; }
+.jobSearchForm .submitButton { min-height: 38px; padding: 0 13px; font-size: 9px; }
+.jobList { display: grid; gap: 12px; margin-top: 16px; }
+.jobCard { padding: 17px; border: 1px solid #e8ecf4; border-radius: 11px; background: #fff; }
+.jobHeading { display: flex; justify-content: space-between; gap: 12px; }
+.jobHeading h3 { margin: 0; color: #34425a; font-size: 13px; }
+.jobHeading p { margin: 5px 0 0; color: #7b899d; font-size: 9px; }
+.jobHeading > span { flex: 0 0 auto; color: #257561; font-size: 10px; font-weight: 750; }
+.jobMeta { display: block; margin-top: 9px; color: #8490a2; font-size: 8px; line-height: 1.6; }
+.jobDescription { max-height: 85px; overflow: auto; margin: 9px 0; color: #66758b; font-size: 9px; line-height: 1.6; white-space: pre-line; }
+.jobActions { display: flex; flex-wrap: wrap; gap: 12px; font-size: 9px; }
+.jobActions a, .contactList a { color: #526cf0; font-weight: 700; text-decoration: none; }
+.jobActions span { color: #7b899d; }
+.contactSearchForm { display: flex; align-items: flex-end; gap: 10px; margin-top: 13px; padding-top: 12px; border-top: 1px solid #eef0f5; }
+.contactSearchForm .logoutButton { font-size: 9px; }
+.contactList { display: grid; gap: 7px; margin: 10px 0 0; padding: 0; list-style: none; }
+.contactList li { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; color: #526179; font-size: 9px; }
+.contactSource { color: #728096 !important; font-size: 8px; }
 .resumeUpload { display: grid; grid-template-columns: 42px minmax(160px, 1fr) minmax(200px, auto) auto; align-items: center; gap: 12px; margin: 21px 0; padding: 15px; border: 1px dashed #cbd5e7; border-radius: 11px; background: #f9faff; }
 .uploadSymbol { width: 40px; height: 40px; display: grid; place-items: center; color: #526cf0; background: #eef1ff; border-radius: 10px; }
 .uploadCopy { min-width: 0; display: grid; gap: 5px; }
@@ -230,6 +258,9 @@
   .workspaceGrid { grid-template-columns: 1fr; }
   .workspaceNotice { padding: 17px; }
   .profilePanel { padding: 19px; }
+  .linkedinConnection { align-items: flex-start; flex-direction: column; }
+  .jobSearchForm, .contactSearchForm { align-items: stretch; flex-direction: column; }
+  .jobSearchForm label, .contactSearchForm label { min-width: 0; }
   .resumeUpload { grid-template-columns: 38px minmax(0, 1fr); }
   .resumeUpload input[type="file"], .resumeUpload > .submitButton { grid-column: 1 / -1; }
   .resumeActions { grid-column: 1 / -1; }

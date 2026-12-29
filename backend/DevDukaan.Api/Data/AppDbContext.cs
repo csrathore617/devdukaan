@@ -12,6 +12,8 @@ public class AppDbContext : DbContext
     public DbSet<AdminUser> AdminUsers => Set<AdminUser>();
     public DbSet<CareerPilotUser> CareerPilotUsers => Set<CareerPilotUser>();
     public DbSet<CareerPilotProfile> CareerPilotProfiles => Set<CareerPilotProfile>();
+    public DbSet<CareerPilotLinkedInConnection> CareerPilotLinkedInConnections => Set<CareerPilotLinkedInConnection>();
+    public DbSet<CareerPilotJob> CareerPilotJobs => Set<CareerPilotJob>();
     public DbSet<ServiceItem> Services => Set<ServiceItem>();
     public DbSet<ProjectItem> Projects => Set<ProjectItem>();
     public DbSet<Inquiry> Inquiries => Set<Inquiry>();
@@ -24,11 +26,23 @@ public class AppDbContext : DbContext
         modelBuilder.Entity<AdminUser>().HasIndex(x => x.Email).IsUnique();
         modelBuilder.Entity<CareerPilotUser>().HasIndex(x => x.Email).IsUnique();
         modelBuilder.Entity<CareerPilotProfile>().HasKey(x => x.UserId);
+        modelBuilder.Entity<CareerPilotLinkedInConnection>().HasKey(x => x.UserId);
+        modelBuilder.Entity<CareerPilotLinkedInConnection>().HasIndex(x => x.LinkedInSubject).IsUnique();
+        modelBuilder.Entity<CareerPilotJob>().HasIndex(x => new { x.UserId, x.Source, x.SourceId }).IsUnique();
+        modelBuilder.Entity<CareerPilotJob>().HasIndex(x => x.UserId);
         modelBuilder.Entity<Inquiry>().HasIndex(x => x.ReferenceId).IsUnique();
 
         modelBuilder.Entity<CareerPilotUser>().Property(x => x.Email).HasMaxLength(256);
         modelBuilder.Entity<CareerPilotUser>().Property(x => x.DisplayName).HasMaxLength(120);
         modelBuilder.Entity<CareerPilotUser>().Property(x => x.PasswordHash).HasMaxLength(100);
+        modelBuilder.Entity<CareerPilotLinkedInConnection>().Property(x => x.LinkedInSubject).HasMaxLength(256);
+        modelBuilder.Entity<CareerPilotLinkedInConnection>().Property(x => x.Name).HasMaxLength(200);
+        modelBuilder.Entity<CareerPilotLinkedInConnection>().Property(x => x.Email).HasMaxLength(256);
+        modelBuilder.Entity<CareerPilotLinkedInConnection>()
+            .HasOne<CareerPilotUser>()
+            .WithOne()
+            .HasForeignKey<CareerPilotLinkedInConnection>(x => x.UserId)
+            .OnDelete(DeleteBehavior.Cascade);
         modelBuilder.Entity<ServiceItem>().Property(x => x.Name).HasMaxLength(200);
         modelBuilder.Entity<ServiceItem>().Property(x => x.Slug).HasMaxLength(200);
         modelBuilder.Entity<ProjectItem>().Property(x => x.Name).HasMaxLength(200);

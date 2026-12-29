@@ -1,9 +1,11 @@
 
 using System.Text;
 using System.Threading.RateLimiting;
+using System.Data;
 using DevDukaan.Api.Data;
 using DevDukaan.Api.Services;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.AspNetCore.Http.Features;
@@ -25,6 +27,18 @@ public class Program
         builder.Services.AddEndpointsApiExplorer();
         builder.Services.AddOpenApi();
         builder.Services.AddSingleton<CareerPilotResumeService>();
+        builder.Services.AddScoped<CareerPilotLinkedInService>();
+        builder.Services.AddScoped<CareerPilotJobDiscoveryService>();
+        var dataProtection = builder.Services.AddDataProtection().SetApplicationName("DevDukaan.CareerPilot");
+        var dataProtectionKeysPath = builder.Configuration["CareerPilot:DataProtectionKeysPath"];
+        if (!string.IsNullOrWhiteSpace(dataProtectionKeysPath))
+        {
+            var keyDirectory = new DirectoryInfo(Path.GetFullPath(dataProtectionKeysPath));
+            keyDirectory.Create();
+            dataProtection.PersistKeysToFileSystem(keyDirectory);
+        }
+        builder.Services.AddHttpClient("LinkedIn", client => client.Timeout = TimeSpan.FromSeconds(15));
+        builder.Services.AddHttpClient("JobProviders", client => client.Timeout = TimeSpan.FromSeconds(20));
         var allowedOrigins = builder.Configuration.GetSection("Frontend:AllowedOrigins").Get<string[]>() ?? [];
         builder.Services.AddCors(options =>
         {
@@ -57,6 +71,16 @@ public class Program
                     {
                         PermitLimit = 5,
                         Window = TimeSpan.FromMinutes(10),
+                        QueueLimit = 0,
+                        AutoReplenishment = true
+                    }));
+            options.AddPolicy("CareerPilotJobSearch", context =>
+                RateLimitPartition.GetFixedWindowLimiter(
+                    context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+                    _ => new FixedWindowRateLimiterOptions
+                    {
+                        PermitLimit = 5,
+                        Window = TimeSpan.FromMinutes(1),
                         QueueLimit = 0,
                         AutoReplenishment = true
                     }));
@@ -164,6 +188,88 @@ public class Program
                     "UpdatedAtUtc" TEXT NOT NULL
                 );
                 """);
+            db.Database.ExecuteSqlRaw(
+                """
+                CREATE TABLE IF NOT EXISTS "CareerPilotLinkedInConnections" (
+                    "UserId" TEXT NOT NULL CONSTRAINT "PK_CareerPilotLinkedInConnections" PRIMARY KEY,
+                    "LinkedInSubject" TEXT NOT NULL,
+                    "Name" TEXT NOT NULL,
+                    "Email" TEXT NOT NULL,
+                    "ConnectedAtUtc" TEXT NOT NULL,
+                    CONSTRAINT "FK_CareerPilotLinkedInConnections_CareerPilotUsers_UserId"
+                        FOREIGN KEY ("UserId") REFERENCES "CareerPilotUsers" ("Id") ON DELETE CASCADE
+                );
+                """);
+            db.Database.ExecuteSqlRaw(
+                """
+                CREATE UNIQUE INDEX IF NOT EXISTS "IX_CareerPilotLinkedInConnections_LinkedInSubject"
+                    ON "CareerPilotLinkedInConnections" ("LinkedInSubject");
+                """);
+            db.Database.ExecuteSqlRaw(
+                """
+                CREATE TABLE IF NOT EXISTS "CareerPilotJobs" (
+                    "Id" TEXT NOT NULL CONSTRAINT "PK_CareerPilotJobs" PRIMARY KEY,
+                    "UserId" TEXT NOT NULL,
+                    "SourceId" TEXT NOT NULL,
+                    "Source" TEXT NOT NULL,
+                    "Company" TEXT NOT NULL,
+                    "Title" TEXT NOT NULL,
+                    "Description" TEXT NOT NULL,
+                    "Location" TEXT NOT NULL,
+                    "Url" TEXT NOT NULL,
+                    "EmploymentType" TEXT NOT NULL,
+                    "RequiredExperience" TEXT NOT NULL,
+                    "DiscoveredAtUtc" TEXT NULL,
+                    "MatchPercentage" REAL NOT NULL,
+                    "CompanyDomain" TEXT NOT NULL,
+                    "ContactEmailsJson" TEXT NOT NULL,
+                    "SavedAtUtc" TEXT NOT NULL,
+                    CONSTRAINT "FK_CareerPilotJobs_CareerPilotUsers_UserId"
+                        FOREIGN KEY ("UserId") REFERENCES "CareerPilotUsers" ("Id") ON DELETE CASCADE
+                );
+                """);
+            db.Database.ExecuteSqlRaw(
+                """
+                CREATE UNIQUE INDEX IF NOT EXISTS "IX_CareerPilotJobs_UserId_Source_SourceId"
+                    ON "CareerPilotJobs" ("UserId", "Source", "SourceId");
+                """);
+            db.Database.ExecuteSqlRaw(
+                """
+                CREATE INDEX IF NOT EXISTS "IX_CareerPilotJobs_UserId"
+                    ON "CareerPilotJobs" ("UserId");
+                """);
+            var databaseConnection = db.Database.GetDbConnection();
+            var closeConnection = databaseConnection.State != ConnectionState.Open;
+            if (closeConnection)
+            {
+                databaseConnection.Open();
+            }
+
+            var hasRequiredExperienceColumn = false;
+            using (var command = databaseConnection.CreateCommand())
+            {
+                command.CommandText = """PRAGMA table_info("CareerPilotJobs");""";
+                using var reader = command.ExecuteReader();
+                while (reader.Read())
+                {
+                    if (string.Equals(reader.GetString(1), "RequiredExperience", StringComparison.Ordinal))
+                    {
+                        hasRequiredExperienceColumn = true;
+                        break;
+                    }
+                }
+            }
+
+            if (!hasRequiredExperienceColumn)
+            {
+                db.Database.ExecuteSqlRaw(
+                    """ALTER TABLE "CareerPilotJobs" ADD COLUMN "RequiredExperience" TEXT NOT NULL DEFAULT '';""");
+            }
+
+            if (closeConnection)
+            {
+                databaseConnection.Close();
+            }
             SeedData.Initialize(db);
         }
 

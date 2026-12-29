@@ -317,9 +317,10 @@ function WorkspacePage() {
       </div>
       {error && <p className={styles.formError} role="alert">{error}</p>}
       {user && <ResumeProfileManager key={user.id} />}
+      {user && <JobDiscovery key={`jobs-${user.id}`} />}
+      {user && <LinkedInIntegration key={`linkedin-${user.id}`} />}
       <div className={styles.workspaceGrid}>
         {[
-          ['Job discovery', 'Authorized job sources and matching are not connected yet.'],
           ['Excel manager', 'Job records, import and export are not available yet.'],
           ['Application tracker', 'Application records and history are not enabled yet.'],
           ['Email campaigns', 'Gmail authorization and user-approved sending are not available yet.'],
@@ -333,6 +334,310 @@ function WorkspacePage() {
         ))}
       </div>
     </main>
+  );
+}
+
+function JobDiscovery() {
+  const [status, setStatus] = useState(null);
+  const [jobs, setJobs] = useState([]);
+  const [location, setLocation] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [searching, setSearching] = useState(false);
+  const [pendingJobId, setPendingJobId] = useState('');
+  const [domains, setDomains] = useState({});
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+
+  useEffect(() => {
+    const controller = new AbortController();
+    let disposed = false;
+    let timedOut = false;
+    const timeoutId = window.setTimeout(() => {
+      timedOut = true;
+      controller.abort();
+    }, 15000);
+
+    Promise.allSettled([
+      careerPilotRequest('/jobs/status', { signal: controller.signal }),
+      careerPilotRequest('/jobs', { signal: controller.signal }),
+    ])
+      .then(([statusResult, jobsResult]) => {
+        if (disposed) return;
+
+        const errors = [];
+        if (statusResult.status === 'fulfilled') {
+          setStatus(statusResult.value);
+        } else {
+          errors.push(statusResult.reason.message);
+        }
+
+        if (jobsResult.status === 'fulfilled') {
+          setJobs(jobsResult.value);
+        } else {
+          errors.push(jobsResult.reason.message);
+        }
+
+        if (timedOut) {
+          errors.push('CareerPilot job data request timed out. Please try again.');
+        }
+        if (errors.length) setError(errors.join(' '));
+      })
+      .finally(() => {
+        window.clearTimeout(timeoutId);
+        if (!disposed) setLoading(false);
+      });
+    return () => {
+      disposed = true;
+      window.clearTimeout(timeoutId);
+      controller.abort();
+    };
+  }, []);
+
+  async function handleSearch(event) {
+    event.preventDefault();
+    setSearching(true);
+    setError('');
+    setNotice('');
+    try {
+      const result = await careerPilotRequest('/jobs/search', {
+        method: 'POST',
+        body: JSON.stringify({ location }),
+      });
+      setJobs(current => {
+        const byId = new Map(current.map(job => [job.id, job]));
+        result.jobs.forEach(job => byId.set(job.id, job));
+        return [...byId.values()].sort((first, second) =>
+          new Date(second.discoveredAtUtc || 0) - new Date(first.discoveredAtUtc || 0));
+      });
+      setNotice(`Adzuna se ${result.jobs.length} job(s) mile. Jobs aapke account mein save kar diye gaye.`);
+    } catch (requestError) {
+      setError(requestError.message);
+    } finally {
+      setSearching(false);
+    }
+  }
+
+  async function handleFindContacts(job) {
+    const domain = domains[job.id] || job.companyDomain;
+    if (!domain?.trim()) {
+      setError('Company ka verified website domain enter karein. CareerPilot domain guess nahi karega.');
+      return;
+    }
+
+    setPendingJobId(job.id);
+    setError('');
+    setNotice('');
+    try {
+      const result = await careerPilotRequest(`/jobs/${job.id}/contacts`, {
+        method: 'POST',
+        body: JSON.stringify({ domain: domain.trim() }),
+      });
+      setJobs(current => current.map(item => item.id === job.id ? result : item));
+      setNotice(result.contactEmails.length
+        ? `${result.contactEmails.length} sourced generic company email(s) mile. HR/recruiter ka personal email hona guaranteed nahi hai.`
+        : 'Is domain ke liye Hunter ko source-backed generic business email nahi mila.');
+    } catch (requestError) {
+      setError(requestError.message);
+    } finally {
+      setPendingJobId('');
+    }
+  }
+
+  return (
+    <section className={styles.profilePanel}>
+      <div className={styles.profilePanelHeading}>
+        <div>
+          <span className={styles.sectionLabel}>PROFILE-BASED JOB SEARCH</span>
+          <h2>Job discovery</h2>
+          <p>Adzuna aapke saved profile skills/keywords se jobs search karega aur description mein experience clearly diya ho toh match score mein use karega. Hunter aapke diye hue verified domain par source-backed hiring/recruitment role emails check karega—personal HR contacts ya phone numbers guess nahi honge.</p>
+        </div>
+      </div>
+      {error && <p className={styles.formError} role="alert">{error}</p>}
+      {notice && <p className={styles.formSuccess} role="status">{notice}</p>}
+      {status && (!status.adzunaConfigured || !status.hunterConfigured) && (
+        <p className={styles.linkedinStatus}>
+          {!status.adzunaConfigured && <>Job search setup pending: API host par <code>Adzuna__AppId</code> aur <code>Adzuna__AppKey</code> configure karein. </>}
+          {!status.hunterConfigured && <>Company email lookup ke liye <code>Hunter__ApiKey</code> configure karein.</>}
+        </p>
+      )}
+      <form className={styles.jobSearchForm} onSubmit={handleSearch}>
+        <label>
+          Location
+          <input value={location} onChange={event => setLocation(event.target.value)} maxLength={120} placeholder="e.g. Bengaluru, India" />
+        </label>
+        <button className={styles.submitButton} type="submit" disabled={searching || !status?.adzunaConfigured}>
+          {searching ? 'Searching…' : 'Find matching jobs'}
+        </button>
+      </form>
+      {loading ? (
+        <p className={styles.linkedinStatus} aria-live="polite">Saved jobs load ho rahi hain…</p>
+      ) : jobs.length === 0 ? (
+        <p className={styles.linkedinStatus}>Abhi koi saved job nahi hai. Pehle profile par resume upload karke skills/keywords check karein.</p>
+      ) : (
+        <div className={styles.jobList}>
+          {jobs.map(job => (
+            <article className={styles.jobCard} key={job.id}>
+              <div className={styles.jobHeading}>
+                <div>
+                  <h3>{job.title}</h3>
+                  <p>{job.company || 'Company not listed'} · {job.location || 'Location not listed'}</p>
+                </div>
+                <span>{Math.round(job.matchPercentage)}% match</span>
+              </div>
+              <small className={styles.jobMeta}>
+                {[job.employmentType, job.requiredExperience && `Experience: ${job.requiredExperience}`, job.source]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </small>
+              {job.description && <p className={styles.jobDescription}>{job.description}</p>}
+              <div className={styles.jobActions}>
+                <a href={job.url} target="_blank" rel="noreferrer">View original listing</a>
+                {job.companyDomain && <span>Domain: {job.companyDomain}</span>}
+              </div>
+              {status?.hunterConfigured && (
+                <>
+                  <form className={styles.contactSearchForm} onSubmit={event => { event.preventDefault(); handleFindContacts(job); }}>
+                    <label>
+                      Verified company domain
+                      <input
+                        value={domains[job.id] ?? job.companyDomain}
+                        onChange={event => setDomains(current => ({ ...current, [job.id]: event.target.value }))}
+                        maxLength={253}
+                        placeholder="company.com"
+                      />
+                    </label>
+                    <button type="submit" className={styles.logoutButton} disabled={pendingJobId === job.id}>
+                      {pendingJobId === job.id ? 'Looking up…' : 'Find sourced company emails'}
+                    </button>
+                  </form>
+                  {job.contactEmails.length > 0 && (
+                    <ul className={styles.contactList}>
+                      {job.contactEmails.map(contact => (
+                        <li key={contact.email}>
+                          <a href={`mailto:${contact.email}`}>{contact.email}</a>
+                          {contact.sourceUrls.map(sourceUrl => (
+                            <a className={styles.contactSource} href={sourceUrl} target="_blank" rel="noreferrer" key={sourceUrl}>Source</a>
+                          ))}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  <small className={styles.jobMeta}>Hunter results are source-backed generic hiring/recruitment inboxes, not a verified person's HR/recruiter contact. Email sending is not automatic.</small>
+                </>
+              )}
+            </article>
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}
+
+function LinkedInIntegration() {
+  const [connection, setConnection] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [pending, setPending] = useState(false);
+  const [notice, setNotice] = useState(() => {
+    const result = new URLSearchParams(window.location.search).get('linkedin');
+    return result === 'connected'
+      ? 'LinkedIn account connected. Only the name and email LinkedIn shares for your own account were saved.'
+      : result === 'cancelled'
+        ? 'LinkedIn authorization was cancelled.'
+        : '';
+  });
+  const [error, setError] = useState(() => {
+    const result = new URLSearchParams(window.location.search).get('linkedin');
+    return result === 'already-linked'
+      ? 'This LinkedIn account is already connected to another CareerPilot account.'
+      : result === 'error'
+        ? 'LinkedIn could not complete the connection. Please try again.'
+        : '';
+  });
+
+  useEffect(() => {
+    const result = new URLSearchParams(window.location.search).get('linkedin');
+    if (['connected', 'cancelled', 'already-linked', 'error'].includes(result)) {
+      window.history.replaceState({}, '', `${window.location.pathname}${window.location.hash}`);
+    }
+
+    const controller = new AbortController();
+    careerPilotRequest('/linkedin', { signal: controller.signal })
+      .then(setConnection)
+      .catch(requestError => {
+        if (!controller.signal.aborted) setError(requestError.message);
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoading(false);
+      });
+    return () => controller.abort();
+  }, []);
+
+  async function handleConnect() {
+    setPending(true);
+    setError('');
+    try {
+      const { authorizationUrl } = await careerPilotRequest('/linkedin/connect');
+      window.location.assign(authorizationUrl);
+    } catch (requestError) {
+      setError(requestError.message);
+      setPending(false);
+    }
+  }
+
+  async function handleDisconnect() {
+    setPending(true);
+    setError('');
+    setNotice('');
+    try {
+      await careerPilotRequest('/linkedin', { method: 'DELETE' });
+      setConnection(current => ({ ...current, connected: false, name: '', email: '', connectedAtUtc: null }));
+      setNotice('LinkedIn account disconnected.');
+    } catch (requestError) {
+      setError(requestError.message);
+    } finally {
+      setPending(false);
+    }
+  }
+
+  return (
+    <section className={styles.profilePanel}>
+      <div className={styles.profilePanelHeading}>
+        <div>
+          <span className={styles.sectionLabel}>OPTIONAL ACCOUNT CONNECTION</span>
+          <h2>LinkedIn</h2>
+          <p>Authorize LinkedIn to share basic details from your own account. CareerPilot does not read job search results, other members’ data, or recruiter contact details through this connection, and does not store LinkedIn access tokens.</p>
+        </div>
+      </div>
+      {notice && <p className={styles.formSuccess} role="status">{notice}</p>}
+      {error && <p className={styles.formError} role="alert">{error}</p>}
+      {loading ? (
+        <p className={styles.linkedinStatus} aria-live="polite">Checking LinkedIn connection…</p>
+      ) : connection?.connected ? (
+        <div className={styles.linkedinConnection}>
+          <p><strong>{connection.name || 'LinkedIn member'}</strong>{connection.email ? ` · ${connection.email}` : ''}</p>
+          <button type="button" className={styles.logoutButton} onClick={handleDisconnect} disabled={pending}>
+            {pending ? 'Disconnecting…' : 'Disconnect LinkedIn'}
+          </button>
+        </div>
+      ) : (
+        <div className={styles.linkedinActions}>
+          <button
+            type="button"
+            className={styles.linkedinButton}
+            onClick={handleConnect}
+            disabled={pending || !connection?.configured}
+            title={!connection?.configured ? 'LinkedIn app setup is required before connecting.' : undefined}
+          >
+            {pending ? 'Connecting…' : 'Connect LinkedIn'}
+          </button>
+          {!connection?.configured && (
+            <p className={styles.linkedinStatus}>
+              Login option yahin hai. Connect karne ke liye pehle LinkedIn OpenID Connect app setup aur API configuration zaroori hai.
+            </p>
+          )}
+        </div>
+      )}
+    </section>
   );
 }
 

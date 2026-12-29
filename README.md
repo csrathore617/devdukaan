@@ -43,7 +43,34 @@ CareerPilot is available as a separate product at `/careerpilot`. Create an acco
 
 The authenticated workspace supports private PDF, DOC and DOCX resume uploads, profile extraction/editing, resume download and deletion. Files are stored outside `wwwroot` in `backend/DevDukaan.Api/App_Data/careerpilot-resumes` by default; set `CareerPilot__ResumeStoragePath` to choose another private storage directory. Uploads are limited to 10 MB, and scanned PDFs are not supported because OCR is not enabled. Profile extraction is deterministic text parsing and recognized-skill matching, not an AI model; review extracted fields before using them.
 
-Job-provider integrations and matching, Excel import/export, application tracking, Gmail/Google OAuth, subscriptions, and an Android APK have not been implemented or released. In particular, LinkedIn access requires approved official API permissions; CareerPilot does not scrape LinkedIn. Email sending must remain a separate, explicitly authorized and user-confirmed integration. The Android route intentionally explains that no APK is currently available.
+CareerPilot can optionally connect a user's own LinkedIn account through LinkedIn OpenID Connect (`openid profile email`). Enable LinkedIn's “Sign In with LinkedIn using OpenID Connect” product for the LinkedIn developer app, register the exact redirect URI, and configure these API-host environment variables:
+
+- `LinkedIn__ClientId`
+- `LinkedIn__ClientSecret`
+- `LinkedIn__RedirectUri` (for example, `https://api.example.com/api/careerpilot/linkedin/callback`)
+- `Frontend__CareerPilotUrl` (for example, `https://devdukaan.in/careerpilot/app`)
+- `CareerPilot__DataProtectionKeysPath` (optional durable private directory for protected OAuth state keys)
+
+For local OAuth testing, register `https://localhost:7151/api/careerpilot/linkedin/callback` in the LinkedIn app, configure `LinkedIn__RedirectUri` to that exact value, and start the API using `dotnet run --project backend/DevDukaan.Api/DevDukaan.Api.csproj --launch-profile https`. Set `Frontend__CareerPilotUrl` to `http://localhost:5173/careerpilot/app`. Keep the API's HTTPS certificate trusted by the local browser. The OAuth `state` is protected in a short-lived, HTTP-only cookie and bound to the CareerPilot user who initiated the link. The access token is used only to request LinkedIn's OIDC `userinfo` endpoint; it is not saved. CareerPilot stores only that user's LinkedIn subject, display name, email and connection timestamp, and provides a disconnect action. The information is kept separate from resume-extracted profile fields.
+
+ASP.NET Core Data Protection keys must persist across API restarts and be shared by API instances so an OAuth callback can validate its protected state cookie. Configure `CareerPilot__DataProtectionKeysPath` as a durable, private key-ring location for the deployment platform and protect its filesystem permissions.
+
+This connection does not provide LinkedIn job search, other members' profiles, recruiter details or HR email discovery. CareerPilot does not scrape LinkedIn or automate searches inside a LinkedIn account. Excel import/export, application tracking, Gmail authorization/sending, subscriptions, and an Android APK have not been implemented or released. Email sending must remain a separate, explicitly authorized and user-confirmed integration. The Android route intentionally explains that no APK is currently available.
+
+### Job discovery and company email lookup
+
+The workspace has an Adzuna job-search connector and Hunter domain-search connector. Configure credentials only on the API host:
+
+- `Adzuna__AppId`
+- `Adzuna__AppKey`
+- `Adzuna__Country` (optional two-letter code; defaults to `in`)
+- `Hunter__ApiKey`
+
+Upload and review a resume first, then use **Find matching jobs** to search Adzuna using the saved profile's keywords and skills plus an optional location. Results are saved per CareerPilot account, de-duplicated by provider job ID, and include a transparent heuristic keyword/experience match score. Experience requirements are only compared when explicitly identifiable in the listing text; Adzuna does not provide a universal structured experience filter.
+
+Hunter enrichment requires the user to enter a verified company domain. CareerPilot requests only generic, role-based hiring/recruitment inboxes that Hunter lists with source URLs. It does not infer a company's domain from its name, harvest personal emails/phone numbers, or claim these are a specific person's HR/recruiter contacts. Both provider keys are required for live results; without them the UI reports that provider setup is pending. Review provider terms, quotas, and applicable privacy rules before production use.
+
+This integration currently covers Adzuna search, per-user job saving, match scoring, and source-backed generic Hunter email lookup. Excel import/export, application tracking, Gmail authorization/sending, subscriptions, and an Android APK have not been implemented or released. Email sending must remain a separate, explicitly authorized and user-confirmed integration.
 
 ## Checks
 
