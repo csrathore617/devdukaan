@@ -5,7 +5,6 @@ using DevDukaan.Api.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
-using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 
 namespace DevDukaan.Api.Controllers;
@@ -119,8 +118,7 @@ public sealed class CareerPilotLinkedInController : ControllerBase
         {
             await _db.SaveChangesAsync(cancellationToken);
         }
-        catch (DbUpdateException exception) when (
-            exception.InnerException is SqliteException { SqliteErrorCode: 19 })
+        catch (DbUpdateException exception) when (DbErrors.IsUniqueViolation(exception))
         {
             _logger.LogWarning(exception, "LinkedIn account is already linked to another CareerPilot user");
             return RedirectToWorkspace("already-linked");

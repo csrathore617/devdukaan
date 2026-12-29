@@ -22,6 +22,11 @@ public class AppDbContext : DbContext
     public DbSet<ProjectItem> Projects => Set<ProjectItem>();
     public DbSet<Inquiry> Inquiries => Set<Inquiry>();
 
+    protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
+    {
+        configurationBuilder.Properties<DateTime>().HaveConversion<UtcDateTimeConverter>();
+    }
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.Entity<ServiceItem>().HasIndex(x => x.Slug).IsUnique();
