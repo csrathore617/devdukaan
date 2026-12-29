@@ -88,7 +88,17 @@ public class Program
 
         var connectionString = builder.Configuration.GetConnectionString("DefaultConnection") ?? "Data Source=devdukaan.db";
         builder.Services.AddDbContext<AppDbContext>(options =>
-            options.UseSqlite(connectionString));
+        {
+            // A PostgreSQL (Supabase) connection string starts with "Host=".
+            if (connectionString.StartsWith("Host=", StringComparison.OrdinalIgnoreCase))
+            {
+                options.UseNpgsql(connectionString);
+            }
+            else
+            {
+                options.UseSqlite(connectionString);
+            }
+        });
 
         var jwtKey = builder.Configuration["JwtSettings:Key"];
         if (string.IsNullOrWhiteSpace(jwtKey) ||
@@ -144,149 +154,158 @@ public class Program
         using (var scope = app.Services.CreateScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-            db.Database.EnsureCreated();
-            db.Database.ExecuteSqlRaw(
-                """
-                CREATE TABLE IF NOT EXISTS "RestaurantUsers" (
-                    "Id" TEXT NOT NULL CONSTRAINT "PK_RestaurantUsers" PRIMARY KEY,
-                    "Email" TEXT NOT NULL,
-                    "FullName" TEXT NOT NULL,
-                    "PasswordHash" TEXT NOT NULL,
-                    "IsActive" INTEGER NOT NULL,
-                    "CreatedAtUtc" TEXT NOT NULL,
-                    "ExpiresAtUtc" TEXT NOT NULL
-                );
-                """);
-            db.Database.ExecuteSqlRaw(
-                """
-                CREATE UNIQUE INDEX IF NOT EXISTS "IX_RestaurantUsers_Email"
-                    ON "RestaurantUsers" ("Email");
-                """);
-            db.Database.ExecuteSqlRaw(
-                """
-                CREATE TABLE IF NOT EXISTS "CareerPilotUsers" (
-                    "Id" TEXT NOT NULL CONSTRAINT "PK_CareerPilotUsers" PRIMARY KEY,
-                    "Email" TEXT NOT NULL,
-                    "DisplayName" TEXT NOT NULL,
-                    "PasswordHash" TEXT NOT NULL,
-                    "IsActive" INTEGER NOT NULL,
-                    "CreatedAtUtc" TEXT NOT NULL,
-                    "UpdatedAtUtc" TEXT NOT NULL
-                );
-                """);
-            db.Database.ExecuteSqlRaw(
-                """
-                CREATE UNIQUE INDEX IF NOT EXISTS "IX_CareerPilotUsers_Email"
-                    ON "CareerPilotUsers" ("Email");
-                """);
-            db.Database.ExecuteSqlRaw(
-                """
-                CREATE TABLE IF NOT EXISTS "CareerPilotProfiles" (
-                    "UserId" TEXT NOT NULL CONSTRAINT "PK_CareerPilotProfiles" PRIMARY KEY,
-                    "CandidateName" TEXT NOT NULL,
-                    "Email" TEXT NOT NULL,
-                    "Mobile" TEXT NOT NULL,
-                    "CurrentCompany" TEXT NOT NULL,
-                    "PreviousCompaniesJson" TEXT NOT NULL,
-                    "TotalYearsExperience" REAL NULL,
-                    "TechnicalSkillsJson" TEXT NOT NULL,
-                    "ProgrammingLanguagesJson" TEXT NOT NULL,
-                    "FrameworksJson" TEXT NOT NULL,
-                    "DatabasesJson" TEXT NOT NULL,
-                    "EducationJson" TEXT NOT NULL,
-                    "CertificationsJson" TEXT NOT NULL,
-                    "CurrentDesignation" TEXT NOT NULL,
-                    "PreviousDesignationsJson" TEXT NOT NULL,
-                    "SearchKeywordsJson" TEXT NOT NULL,
-                    "ResumeOriginalFileName" TEXT NOT NULL,
-                    "ResumeStoredFileName" TEXT NOT NULL,
-                    "ResumeContentType" TEXT NOT NULL,
-                    "ResumeUploadedAtUtc" TEXT NULL,
-                    "UpdatedAtUtc" TEXT NOT NULL
-                );
-                """);
-            db.Database.ExecuteSqlRaw(
-                """
-                CREATE TABLE IF NOT EXISTS "CareerPilotLinkedInConnections" (
-                    "UserId" TEXT NOT NULL CONSTRAINT "PK_CareerPilotLinkedInConnections" PRIMARY KEY,
-                    "LinkedInSubject" TEXT NOT NULL,
-                    "Name" TEXT NOT NULL,
-                    "Email" TEXT NOT NULL,
-                    "ConnectedAtUtc" TEXT NOT NULL,
-                    CONSTRAINT "FK_CareerPilotLinkedInConnections_CareerPilotUsers_UserId"
-                        FOREIGN KEY ("UserId") REFERENCES "CareerPilotUsers" ("Id") ON DELETE CASCADE
-                );
-                """);
-            db.Database.ExecuteSqlRaw(
-                """
-                CREATE UNIQUE INDEX IF NOT EXISTS "IX_CareerPilotLinkedInConnections_LinkedInSubject"
-                    ON "CareerPilotLinkedInConnections" ("LinkedInSubject");
-                """);
-            db.Database.ExecuteSqlRaw(
-                """
-                CREATE TABLE IF NOT EXISTS "CareerPilotJobs" (
-                    "Id" TEXT NOT NULL CONSTRAINT "PK_CareerPilotJobs" PRIMARY KEY,
-                    "UserId" TEXT NOT NULL,
-                    "SourceId" TEXT NOT NULL,
-                    "Source" TEXT NOT NULL,
-                    "Company" TEXT NOT NULL,
-                    "Title" TEXT NOT NULL,
-                    "Description" TEXT NOT NULL,
-                    "Location" TEXT NOT NULL,
-                    "Url" TEXT NOT NULL,
-                    "EmploymentType" TEXT NOT NULL,
-                    "RequiredExperience" TEXT NOT NULL,
-                    "DiscoveredAtUtc" TEXT NULL,
-                    "MatchPercentage" REAL NOT NULL,
-                    "CompanyDomain" TEXT NOT NULL,
-                    "ContactEmailsJson" TEXT NOT NULL,
-                    "SavedAtUtc" TEXT NOT NULL,
-                    CONSTRAINT "FK_CareerPilotJobs_CareerPilotUsers_UserId"
-                        FOREIGN KEY ("UserId") REFERENCES "CareerPilotUsers" ("Id") ON DELETE CASCADE
-                );
-                """);
-            db.Database.ExecuteSqlRaw(
-                """
-                CREATE UNIQUE INDEX IF NOT EXISTS "IX_CareerPilotJobs_UserId_Source_SourceId"
-                    ON "CareerPilotJobs" ("UserId", "Source", "SourceId");
-                """);
-            db.Database.ExecuteSqlRaw(
-                """
-                CREATE INDEX IF NOT EXISTS "IX_CareerPilotJobs_UserId"
-                    ON "CareerPilotJobs" ("UserId");
-                """);
-            var databaseConnection = db.Database.GetDbConnection();
-            var closeConnection = databaseConnection.State != ConnectionState.Open;
-            if (closeConnection)
+            if (db.Database.IsNpgsql())
             {
-                databaseConnection.Open();
+                PostgresSetup.Ensure(db);
             }
-
-            var hasRequiredExperienceColumn = false;
-            using (var command = databaseConnection.CreateCommand())
+            else
             {
-                command.CommandText = """PRAGMA table_info("CareerPilotJobs");""";
-                using var reader = command.ExecuteReader();
-                while (reader.Read())
+                db.Database.EnsureCreated();
+                db.Database.ExecuteSqlRaw(
+                    """
+                    CREATE TABLE IF NOT EXISTS "RestaurantUsers" (
+                        "Id" TEXT NOT NULL CONSTRAINT "PK_RestaurantUsers" PRIMARY KEY,
+                        "Email" TEXT NOT NULL,
+                        "FullName" TEXT NOT NULL,
+                        "PasswordHash" TEXT NOT NULL,
+                        "IsActive" INTEGER NOT NULL,
+                        "CreatedAtUtc" TEXT NOT NULL,
+                        "ExpiresAtUtc" TEXT NOT NULL
+                    );
+                    """);
+                db.Database.ExecuteSqlRaw(
+                    """
+                    CREATE UNIQUE INDEX IF NOT EXISTS "IX_RestaurantUsers_Email"
+                        ON "RestaurantUsers" ("Email");
+                    """);
+                db.Database.ExecuteSqlRaw(
+                    """
+                    CREATE TABLE IF NOT EXISTS "CareerPilotUsers" (
+                        "Id" TEXT NOT NULL CONSTRAINT "PK_CareerPilotUsers" PRIMARY KEY,
+                        "Email" TEXT NOT NULL,
+                        "DisplayName" TEXT NOT NULL,
+                        "PasswordHash" TEXT NOT NULL,
+                        "IsActive" INTEGER NOT NULL,
+                        "CreatedAtUtc" TEXT NOT NULL,
+                        "UpdatedAtUtc" TEXT NOT NULL
+                    );
+                    """);
+                db.Database.ExecuteSqlRaw(
+                    """
+                    CREATE UNIQUE INDEX IF NOT EXISTS "IX_CareerPilotUsers_Email"
+                        ON "CareerPilotUsers" ("Email");
+                    """);
+                db.Database.ExecuteSqlRaw(
+                    """
+                    CREATE TABLE IF NOT EXISTS "CareerPilotProfiles" (
+                        "UserId" TEXT NOT NULL CONSTRAINT "PK_CareerPilotProfiles" PRIMARY KEY,
+                        "CandidateName" TEXT NOT NULL,
+                        "Email" TEXT NOT NULL,
+                        "Mobile" TEXT NOT NULL,
+                        "CurrentCompany" TEXT NOT NULL,
+                        "PreviousCompaniesJson" TEXT NOT NULL,
+                        "TotalYearsExperience" REAL NULL,
+                        "TechnicalSkillsJson" TEXT NOT NULL,
+                        "ProgrammingLanguagesJson" TEXT NOT NULL,
+                        "FrameworksJson" TEXT NOT NULL,
+                        "DatabasesJson" TEXT NOT NULL,
+                        "EducationJson" TEXT NOT NULL,
+                        "CertificationsJson" TEXT NOT NULL,
+                        "CurrentDesignation" TEXT NOT NULL,
+                        "PreviousDesignationsJson" TEXT NOT NULL,
+                        "SearchKeywordsJson" TEXT NOT NULL,
+                        "ResumeOriginalFileName" TEXT NOT NULL,
+                        "ResumeStoredFileName" TEXT NOT NULL,
+                        "ResumeContentType" TEXT NOT NULL,
+                        "ResumeUploadedAtUtc" TEXT NULL,
+                        "UpdatedAtUtc" TEXT NOT NULL
+                    );
+                    """);
+                db.Database.ExecuteSqlRaw(
+                    """
+                    CREATE TABLE IF NOT EXISTS "CareerPilotLinkedInConnections" (
+                        "UserId" TEXT NOT NULL CONSTRAINT "PK_CareerPilotLinkedInConnections" PRIMARY KEY,
+                        "LinkedInSubject" TEXT NOT NULL,
+                        "Name" TEXT NOT NULL,
+                        "Email" TEXT NOT NULL,
+                        "ConnectedAtUtc" TEXT NOT NULL,
+                        CONSTRAINT "FK_CareerPilotLinkedInConnections_CareerPilotUsers_UserId"
+                            FOREIGN KEY ("UserId") REFERENCES "CareerPilotUsers" ("Id") ON DELETE CASCADE
+                    );
+                    """);
+                db.Database.ExecuteSqlRaw(
+                    """
+                    CREATE UNIQUE INDEX IF NOT EXISTS "IX_CareerPilotLinkedInConnections_LinkedInSubject"
+                        ON "CareerPilotLinkedInConnections" ("LinkedInSubject");
+                    """);
+                db.Database.ExecuteSqlRaw(
+                    """
+                    CREATE TABLE IF NOT EXISTS "CareerPilotJobs" (
+                        "Id" TEXT NOT NULL CONSTRAINT "PK_CareerPilotJobs" PRIMARY KEY,
+                        "UserId" TEXT NOT NULL,
+                        "SourceId" TEXT NOT NULL,
+                        "Source" TEXT NOT NULL,
+                        "Company" TEXT NOT NULL,
+                        "Title" TEXT NOT NULL,
+                        "Description" TEXT NOT NULL,
+                        "Location" TEXT NOT NULL,
+                        "Url" TEXT NOT NULL,
+                        "EmploymentType" TEXT NOT NULL,
+                        "RequiredExperience" TEXT NOT NULL,
+                        "DiscoveredAtUtc" TEXT NULL,
+                        "MatchPercentage" REAL NOT NULL,
+                        "CompanyDomain" TEXT NOT NULL,
+                        "ContactEmailsJson" TEXT NOT NULL,
+                        "SavedAtUtc" TEXT NOT NULL,
+                        CONSTRAINT "FK_CareerPilotJobs_CareerPilotUsers_UserId"
+                            FOREIGN KEY ("UserId") REFERENCES "CareerPilotUsers" ("Id") ON DELETE CASCADE
+                    );
+                    """);
+                db.Database.ExecuteSqlRaw(
+                    """
+                    CREATE UNIQUE INDEX IF NOT EXISTS "IX_CareerPilotJobs_UserId_Source_SourceId"
+                        ON "CareerPilotJobs" ("UserId", "Source", "SourceId");
+                    """);
+                db.Database.ExecuteSqlRaw(
+                    """
+                    CREATE INDEX IF NOT EXISTS "IX_CareerPilotJobs_UserId"
+                        ON "CareerPilotJobs" ("UserId");
+                    """);
+                var databaseConnection = db.Database.GetDbConnection();
+                var closeConnection = databaseConnection.State != ConnectionState.Open;
+                if (closeConnection)
                 {
-                    if (string.Equals(reader.GetString(1), "RequiredExperience", StringComparison.Ordinal))
+                    databaseConnection.Open();
+                }
+
+                var hasRequiredExperienceColumn = false;
+                using (var command = databaseConnection.CreateCommand())
+                {
+                    command.CommandText = """PRAGMA table_info("CareerPilotJobs");""";
+                    using var reader = command.ExecuteReader();
+                    while (reader.Read())
                     {
-                        hasRequiredExperienceColumn = true;
-                        break;
+                        if (string.Equals(reader.GetString(1), "RequiredExperience", StringComparison.Ordinal))
+                        {
+                            hasRequiredExperienceColumn = true;
+                            break;
+                        }
                     }
                 }
+
+                if (!hasRequiredExperienceColumn)
+                {
+                    db.Database.ExecuteSqlRaw(
+                        """ALTER TABLE "CareerPilotJobs" ADD COLUMN "RequiredExperience" TEXT NOT NULL DEFAULT '';""");
+                }
+
+                if (closeConnection)
+                {
+                    databaseConnection.Close();
+                }
+                RestaurantSchema.Ensure(db);
             }
 
-            if (!hasRequiredExperienceColumn)
-            {
-                db.Database.ExecuteSqlRaw(
-                    """ALTER TABLE "CareerPilotJobs" ADD COLUMN "RequiredExperience" TEXT NOT NULL DEFAULT '';""");
-            }
-
-            if (closeConnection)
-            {
-                databaseConnection.Close();
-            }
             SeedData.Initialize(db, builder.Configuration);
         }
 

@@ -1,10 +1,11 @@
 import { useMemo, useRef, useState } from 'react';
 import {
   BarChart3, ChefHat, CircleDollarSign, ClipboardList, CreditCard, Grid2X2,
-  IndianRupee, Layers3, Menu, Plus, Printer, ReceiptText, Settings2,
+  IndianRupee, Layers3, Store, Menu, Plus, Printer, ReceiptText, Settings2,
   ShoppingBag, Soup, Utensils, Wallet, X,
 } from 'lucide-react';
 import { createRestaurantId, initialRestaurantState, loadRestaurantState, saveRestaurantState } from '../services/restaurantStore';
+import RestaurantBranches from './RestaurantBranches';
 import styles from './RestaurantApp.module.css';
 
 const navigation = [
@@ -14,6 +15,7 @@ const navigation = [
   { id: 'kitchen', label: 'Kitchen', icon: ChefHat },
   { id: 'menu', label: 'Menu & Stock', icon: Soup },
   { id: 'expenses', label: 'Expenses', icon: Wallet },
+  { id: 'branches', label: 'Branches', icon: Store },
   { id: 'settings', label: 'Settings', icon: Settings2 },
 ];
 
@@ -37,7 +39,7 @@ function getInitialData(userId) {
   }
 }
 
-export function RestaurantWorkspace({ user, onLogout }) {
+export function RestaurantWorkspace({ user, token, onLogout }) {
   const [loaded] = useState(() => getInitialData(user.id));
   const canPersist = loaded.canPersist;
   const [data, setData] = useState(loaded.state);
@@ -386,6 +388,7 @@ export function RestaurantWorkspace({ user, onLogout }) {
           {activePage === 'expenses' && (
             <Expenses expenses={data.expenses} todayExpenses={todayExpenses} onAdd={() => setNewExpenseOpen(true)} />
           )}
+          {activePage === 'branches' && <RestaurantBranches token={token} />}
           {activePage === 'settings' && (
             <Settings data={data} onSave={updateSettings} onTheme={() => commitData(current => ({
               ...current,

@@ -26,10 +26,6 @@ import RestaurantApp from './pages/RestaurantAppEntry';
 
 const PAGE_METADATA = {
   '/': {
-    title: 'Apna Restaurant | Sign in',
-    description: 'Sign in or create your restaurant workspace account.',
-  },
-  '/website': {
     title: 'DevDukaan.in | Website & Mobile App Development',
     description: 'DevDukaan.in develops modern websites, custom web applications and Android & iOS mobile apps for businesses.',
   },
@@ -66,14 +62,17 @@ const PAGE_METADATA = {
 export default function App() {
   const [modalOpen, setModalOpen] = useState(false);
   const path = window.location.pathname.replace(/\/+$/, '') || '/';
-  const metadataPath = PAGE_METADATA[path] ? path : '/';
+  // The Android app is the restaurant POS, so it opens there instead of on the website.
+  const isNativeApp = Boolean(window.Capacitor?.isNativePlatform?.());
+  const isRestaurant = path === '/restaurant' || path.startsWith('/restaurant/') || (isNativeApp && path === '/');
+  const metadataPath = isRestaurant ? '/restaurant' : PAGE_METADATA[path] ? path : '/';
   const pageMetadata = PAGE_METADATA[metadataPath];
 
   useEffect(() => {
     const canonicalUrl = `https://www.devdukaan.in${metadataPath === '/' ? '/' : metadataPath}`;
     document.title = pageMetadata.title;
     document.querySelector('meta[name="description"]')?.setAttribute('content', pageMetadata.description);
-    const robots = metadataPath === '/' || metadataPath.startsWith('/restaurant') || metadataPath === '/careerpilot/login' || metadataPath === '/careerpilot/signup' || metadataPath === '/careerpilot/app'
+    const robots = metadataPath === '/restaurant' || metadataPath === '/careerpilot/login' || metadataPath === '/careerpilot/signup' || metadataPath === '/careerpilot/app'
       ? 'noindex, nofollow'
       : 'index, follow';
     document.querySelector('meta[name="robots"]')?.setAttribute('content', robots);
@@ -112,7 +111,7 @@ export default function App() {
 
   if (path === '/privacy-policy') return <PrivacyPolicy />;
   if (path === '/terms') return <Terms />;
-  if (path === '/' || path === '/restaurant' || path.startsWith('/restaurant/')) return <RestaurantApp path={path} />;
+  if (isRestaurant) return <RestaurantApp path={path} />;
   if (path === '/careerpilot' || path.startsWith('/careerpilot/')) {
     return <CareerPilot path={path} />;
   }

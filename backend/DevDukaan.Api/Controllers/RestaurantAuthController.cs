@@ -66,8 +66,7 @@ public class RestaurantAuthController : ControllerBase
         {
             await _db.SaveChangesAsync();
         }
-        catch (DbUpdateException exception) when (
-            exception.InnerException is Microsoft.Data.Sqlite.SqliteException { SqliteErrorCode: 19 })
+        catch (DbUpdateException exception) when (DbErrors.IsUniqueViolation(exception))
         {
             return Conflict(new { message = "An account with this email already exists." });
         }

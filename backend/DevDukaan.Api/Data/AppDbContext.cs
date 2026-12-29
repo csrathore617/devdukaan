@@ -11,6 +11,9 @@ public class AppDbContext : DbContext
 
     public DbSet<AdminUser> AdminUsers => Set<AdminUser>();
     public DbSet<RestaurantUser> RestaurantUsers => Set<RestaurantUser>();
+    public DbSet<Branch> Branches => Set<Branch>();
+    public DbSet<AuditEntry> AuditEntries => Set<AuditEntry>();
+    public DbSet<RestaurantSettings> RestaurantSettings => Set<RestaurantSettings>();
     public DbSet<CareerPilotUser> CareerPilotUsers => Set<CareerPilotUser>();
     public DbSet<CareerPilotProfile> CareerPilotProfiles => Set<CareerPilotProfile>();
     public DbSet<CareerPilotLinkedInConnection> CareerPilotLinkedInConnections => Set<CareerPilotLinkedInConnection>();
@@ -18,6 +21,11 @@ public class AppDbContext : DbContext
     public DbSet<ServiceItem> Services => Set<ServiceItem>();
     public DbSet<ProjectItem> Projects => Set<ProjectItem>();
     public DbSet<Inquiry> Inquiries => Set<Inquiry>();
+
+    protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
+    {
+        configurationBuilder.Properties<DateTime>().HaveConversion<UtcDateTimeConverter>();
+    }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -53,6 +61,10 @@ public class AppDbContext : DbContext
         modelBuilder.Entity<ProjectItem>().Property(x => x.Name).HasMaxLength(200);
         modelBuilder.Entity<ProjectItem>().Property(x => x.Slug).HasMaxLength(200);
         modelBuilder.Entity<Inquiry>().Property(x => x.ReferenceId).HasMaxLength(50);
+
+        modelBuilder.Entity<RestaurantSettings>().HasKey(x => x.OwnerId);
+        modelBuilder.Entity<Branch>().HasIndex(x => new { x.OwnerId, x.Name }).IsUnique();
+        modelBuilder.Entity<AuditEntry>().HasIndex(x => new { x.OwnerId, x.CreatedAtUtc });
 
         base.OnModelCreating(modelBuilder);
     }

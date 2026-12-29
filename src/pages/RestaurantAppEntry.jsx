@@ -119,7 +119,7 @@ export default function RestaurantAppEntry({ path }) {
     return <RestaurantAdminPanel token={session.token} user={user} onLogout={signOut} />;
   }
   if (session?.role === 'RestaurantUser' && user) {
-    return <RestaurantWorkspace user={user} onLogout={signOut} />;
+    return <RestaurantWorkspace user={user} token={session.token} onLogout={signOut} />;
   }
 
   const isAdmin = mode === 'admin';
@@ -129,7 +129,7 @@ export default function RestaurantAppEntry({ path }) {
     <main className={styles.authPage}>
       <section className={styles.authCard}>
         <aside className={styles.brandPanel}>
-          <a className={styles.productBrand} href="/" aria-label="Apna Restaurant login">
+          <a className={styles.productBrand} href="/restaurant" aria-label="Apna Restaurant login">
             <span><Utensils size={21} /></span>
             <b>Apna<span>Restaurant</span></b>
           </a>
