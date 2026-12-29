@@ -9,13 +9,33 @@
   status = 200
 
 [[redirects]]
+  from = "/api/restaurant/auth/register"
+  to = "/.netlify/functions/restaurant-api?path=auth/register"
+  status = 200
+
+[[redirects]]
+  from = "/api/restaurant/auth/login"
+  to = "/.netlify/functions/restaurant-api?path=auth/login"
+  status = 200
+
+[[redirects]]
+  from = "/api/restaurant/auth/me"
+  to = "/.netlify/functions/restaurant-api?path=auth/me"
+  status = 200
+
+[[redirects]]
   from = "/api/restaurant/*"
   to = "/.netlify/functions/restaurant-api?path=:splat"
   status = 200
 
 [[redirects]]
-  from = "/api/admin/auth/*"
-  to = "/.netlify/functions/restaurant-api?namespace=admin&path=auth/:splat"
+  from = "/api/admin/auth/login"
+  to = "/.netlify/functions/restaurant-api?namespace=admin&path=auth/login"
+  status = 200
+
+[[redirects]]
+  from = "/api/admin/auth/me"
+  to = "/.netlify/functions/restaurant-api?namespace=admin&path=auth/me"
   status = 200
 
 [[redirects]]
