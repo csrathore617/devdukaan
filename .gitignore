@@ -39,3 +39,6 @@ uploads/
 application*.properties
 application*.yml
 appsettings*.json
+
+bin/
+obj/
