@@ -137,7 +137,8 @@ function userResponse(user) {
 }
 
 function getClientIp(req) {
-  return (req.headers['x-forwarded-for'] || '').split(',')[0].trim() ||
+  return req.headers['x-nf-client-connection-ip'] ||
+    (req.headers['x-forwarded-for'] || '').split(',')[0].trim() ||
     req.headers['x-real-ip'] ||
     'unknown';
 }

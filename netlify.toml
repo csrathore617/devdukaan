@@ -1,7 +1,27 @@
 [build]
   command = "npm run build"
   publish = "dist"
-  functions = "api"
+  functions = "netlify/functions"
+
+[[redirects]]
+  from = "/api/enquiry"
+  to = "/.netlify/functions/enquiry"
+  status = 200
+
+[[redirects]]
+  from = "/api/restaurant/*"
+  to = "/.netlify/functions/restaurant-api?path=:splat"
+  status = 200
+
+[[redirects]]
+  from = "/api/admin/auth/*"
+  to = "/.netlify/functions/restaurant-api?namespace=admin&path=auth/:splat"
+  status = 200
+
+[[redirects]]
+  from = "/api/admin/health"
+  to = "/.netlify/functions/restaurant-api?namespace=admin&path=health"
+  status = 200
 
 [[redirects]]
   from = "/*"
