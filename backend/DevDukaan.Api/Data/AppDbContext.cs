@@ -10,6 +10,7 @@ public class AppDbContext : DbContext
     }
 
     public DbSet<AdminUser> AdminUsers => Set<AdminUser>();
+    public DbSet<RestaurantUser> RestaurantUsers => Set<RestaurantUser>();
     public DbSet<CareerPilotUser> CareerPilotUsers => Set<CareerPilotUser>();
     public DbSet<CareerPilotProfile> CareerPilotProfiles => Set<CareerPilotProfile>();
     public DbSet<CareerPilotLinkedInConnection> CareerPilotLinkedInConnections => Set<CareerPilotLinkedInConnection>();
@@ -24,6 +25,7 @@ public class AppDbContext : DbContext
         modelBuilder.Entity<ProjectItem>().HasIndex(x => x.Slug).IsUnique();
         modelBuilder.Entity<AdminUser>().HasIndex(x => x.UserName).IsUnique();
         modelBuilder.Entity<AdminUser>().HasIndex(x => x.Email).IsUnique();
+        modelBuilder.Entity<RestaurantUser>().HasIndex(x => x.Email).IsUnique();
         modelBuilder.Entity<CareerPilotUser>().HasIndex(x => x.Email).IsUnique();
         modelBuilder.Entity<CareerPilotProfile>().HasKey(x => x.UserId);
         modelBuilder.Entity<CareerPilotLinkedInConnection>().HasKey(x => x.UserId);
@@ -35,6 +37,9 @@ public class AppDbContext : DbContext
         modelBuilder.Entity<CareerPilotUser>().Property(x => x.Email).HasMaxLength(256);
         modelBuilder.Entity<CareerPilotUser>().Property(x => x.DisplayName).HasMaxLength(120);
         modelBuilder.Entity<CareerPilotUser>().Property(x => x.PasswordHash).HasMaxLength(100);
+        modelBuilder.Entity<RestaurantUser>().Property(x => x.Email).HasMaxLength(256);
+        modelBuilder.Entity<RestaurantUser>().Property(x => x.FullName).HasMaxLength(120);
+        modelBuilder.Entity<RestaurantUser>().Property(x => x.PasswordHash).HasMaxLength(100);
         modelBuilder.Entity<CareerPilotLinkedInConnection>().Property(x => x.LinkedInSubject).HasMaxLength(256);
         modelBuilder.Entity<CareerPilotLinkedInConnection>().Property(x => x.Name).HasMaxLength(200);
         modelBuilder.Entity<CareerPilotLinkedInConnection>().Property(x => x.Email).HasMaxLength(256);

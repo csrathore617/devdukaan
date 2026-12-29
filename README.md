@@ -72,6 +72,29 @@ Hunter enrichment requires the user to enter a verified company domain. CareerPi
 
 This integration currently covers Adzuna search, per-user job saving, match scoring, and source-backed generic Hunter email lookup. Excel import/export, application tracking, Gmail authorization/sending, subscriptions, and an Android APK have not been implemented or released. Email sending must remain a separate, explicitly authorized and user-confirmed integration.
 
+## Restaurant workspace, accounts, and Android wrapper
+
+The root route (`/`) is the restaurant sign-in page. The DevDukaan agency website is available at `/website`. Restaurant users can create an account with a 14-day trial (configurable with `Restaurant__TrialDays`), sign in at `/`, and use the mobile-friendly POS, menu/stock, kitchen, expense, and browser-print features. Restaurant accounts are stored in the API's SQLite database. Workspace orders and settings still live in user-specific browser storage; this is a demo, not a production POS. It does not provide cloud-syncing restaurant data, verified payments, online ordering, recipe inventory, or Bluetooth ESC/POS integration. Do not store real customer or payment data in the demo.
+
+Administrators sign in at `/restaurant/admin`. To provision the first administrator, configure all three environment variables on the API host before its first startup with an empty admin table:
+
+- `InitialAdmin__UserName`
+- `InitialAdmin__Email`
+- `InitialAdmin__Password` (at least 12 characters)
+
+No default administrator password is created. The admin panel can review restaurant accounts, change expiry dates, and enable/disable access. Expired and disabled accounts cannot sign in; active sessions are revalidated periodically. The public registration endpoint should be disabled or gated before a paid production launch if open trials are not intended.
+
+For separate frontend/API hosting, set `VITE_RESTAURANT_API_URL` to the public API origin at frontend build time and add the exact frontend origin to `Frontend__AllowedOrigins` on the API host. Local Vite development proxies restaurant and admin API requests to port `5181`.
+
+The Capacitor Android project is in `android/`. To build a local debug APK, install JDK 21 and Android Studio with the Android SDK/platform tools configured, then run:
+
+```sh
+npm ci
+npm run android:debug
+```
+
+The debug APK is written to `android/app/build/outputs/apk/debug/app-debug.apk`. A distributable release requires a signed release build and a privately managed signing key; never commit a keystore. To show a published APK download button on the sign-in page, set `VITE_RESTAURANT_APK_URL` to the verified APK URL at frontend build time. An APK has not been built or released from this environment because the Android SDK is not installed and the Gradle distribution download timed out.
+
 ## Checks
 
 ```sh

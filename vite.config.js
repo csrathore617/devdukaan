@@ -1,15 +1,26 @@
 import react from '@vitejs/plugin-react'
-import { defineConfig } from 'vite'
+import { defineConfig, loadEnv } from 'vite'
 
-// https://vite.dev/config/
-export default defineConfig({
-  plugins: [react()],
-  server: {
-    proxy: {
-      '/api/careerpilot': {
-        target: 'http://localhost:5181',
-        changeOrigin: true,
+export default defineConfig(({ mode }) => {
+  const apiTarget = loadEnv(mode, '.', '').RESTAURANT_API_PROXY_TARGET || 'http://localhost:5181';
+
+  return {
+    plugins: [react()],
+    server: {
+      proxy: {
+        '/api/careerpilot': {
+          target: apiTarget,
+          changeOrigin: true,
+        },
+        '/api/restaurant': {
+          target: apiTarget,
+          changeOrigin: true,
+        },
+        '/api/admin': {
+          target: apiTarget,
+          changeOrigin: true,
+        },
       },
     },
-  },
+  };
 })

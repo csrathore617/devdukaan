@@ -123,6 +123,7 @@ export const processSteps = [
 export const navLinks = [
   { label: 'Home', href: '#home' },
   { label: 'Services', href: '#services' },
+  { label: 'Restaurant POS', href: '/' },
   { label: 'CareerPilot', href: 'https://tatatech.tech/login' },
   { label: 'Our Work', href: '#portfolio' },
   { label: 'Technologies', href: '#technologies' },

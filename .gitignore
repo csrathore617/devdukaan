@@ -26,3 +26,16 @@ backend/DevDukaan.Api/App_Data/
 *.njsproj
 *.sln
 *.sw?
+
+node_modules/
+target/
+dist/
+build/
+.angular/
+uploads/
+*.zip
+*.bak
+.env*
+application*.properties
+application*.yml
+appsettings*.json

@@ -49,6 +49,13 @@ export const services = [
     color: '#3b82f6',
   },
   {
+    id: 'restaurant-pos',
+    icon: 'ShoppingCart',
+    title: 'Restaurant POS & Management',
+    description: 'Run restaurant billing, kitchen orders, menu and stock from one mobile-friendly workspace.',
+    color: '#ef4444',
+  },
+  {
     id: 'api-integration',
     icon: 'Plug',
     title: 'API Development & Integration',

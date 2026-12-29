@@ -1,0 +1,646 @@
+import { useMemo, useRef, useState } from 'react';
+import {
+  BarChart3, ChefHat, CircleDollarSign, ClipboardList, CreditCard, Grid2X2,
+  IndianRupee, Layers3, Menu, Plus, Printer, ReceiptText, Settings2,
+  ShoppingBag, Soup, Utensils, Wallet, X,
+} from 'lucide-react';
+import { createRestaurantId, initialRestaurantState, loadRestaurantState, saveRestaurantState } from '../services/restaurantStore';
+import styles from './RestaurantApp.module.css';
+
+const navigation = [
+  { id: 'overview', label: 'Overview', icon: Grid2X2 },
+  { id: 'pos', label: 'POS Billing', icon: IndianRupee },
+  { id: 'orders', label: 'Orders', icon: ClipboardList },
+  { id: 'kitchen', label: 'Kitchen', icon: ChefHat },
+  { id: 'menu', label: 'Menu & Stock', icon: Soup },
+  { id: 'expenses', label: 'Expenses', icon: Wallet },
+  { id: 'settings', label: 'Settings', icon: Settings2 },
+];
+
+const money = amount => new Intl.NumberFormat('en-IN', {
+  style: 'currency',
+  currency: 'INR',
+  maximumFractionDigits: 2,
+}).format(Number(amount) || 0);
+
+const todayKey = () => new Date().toLocaleDateString('en-CA');
+
+function getInitialData(userId) {
+  try {
+    return loadRestaurantState(userId);
+  } catch {
+    return {
+      state: initialRestaurantState,
+      warning: 'Local storage is unavailable. Changes may not be saved on this device.',
+      canPersist: false,
+    };
+  }
+}
+
+export function RestaurantWorkspace({ user, onLogout }) {
+  const [loaded] = useState(() => getInitialData(user.id));
+  const canPersist = loaded.canPersist;
+  const [data, setData] = useState(loaded.state);
+  const dataRef = useRef(loaded.state);
+  const [notice, setNotice] = useState(loaded.warning);
+  const [activePage, setActivePage] = useState('overview');
+  const [cart, setCart] = useState([]);
+  const [paymentMethod, setPaymentMethod] = useState('Cash');
+  const [orderType, setOrderType] = useState('Dine In');
+  const [tableNumber, setTableNumber] = useState('1');
+  const [search, setSearch] = useState('');
+  const [category, setCategory] = useState('All items');
+  const [newProductOpen, setNewProductOpen] = useState(false);
+  const [newExpenseOpen, setNewExpenseOpen] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [lastOrder, setLastOrder] = useState(null);
+
+  function commitData(update) {
+    const next = typeof update === 'function' ? update(dataRef.current) : update;
+    dataRef.current = next;
+    setData(next);
+    if (!canPersist) return;
+    try {
+      saveRestaurantState(user.id, next);
+    } catch {
+      setNotice('Could not save changes to this device. Check browser storage availability.');
+    }
+  }
+
+  const categories = useMemo(() => ['All items', ...new Set(data.products.map(product => product.category))], [data.products]);
+  const visibleProducts = data.products.filter(product => (
+    product.available
+    && (category === 'All items' || product.category === category)
+    && product.name.toLowerCase().includes(search.toLowerCase())
+  ));
+  const todayOrders = data.orders.filter(order => order.date === todayKey());
+  const todaySales = todayOrders.filter(order => order.status !== 'Cancelled').reduce((total, order) => total + order.total, 0);
+  const todayExpenses = data.expenses.filter(expense => expense.date === todayKey()).reduce((total, expense) => total + expense.amount, 0);
+  const lowStock = data.products.filter(product => product.stock <= 5 && product.available).length;
+  const cartSubtotal = cart.reduce((total, item) => total + item.price * item.quantity, 0);
+  const taxRate = Math.max(0, Number(data.settings.taxRate) || 0);
+  const taxAmount = cartSubtotal * taxRate / 100;
+  const cartTotal = cartSubtotal + taxAmount;
+  const pendingOrders = data.orders.filter(order => ['Pending', 'Preparing'].includes(order.status));
+
+  function addToCart(product) {
+    setCart(current => {
+      const existing = current.find(item => item.productId === product.id);
+      if (existing) {
+        return current.map(item => item.productId === product.id
+          ? { ...item, quantity: Math.min(item.quantity + 1, product.stock) }
+          : item);
+      }
+      return [...current, { productId: product.id, name: product.name, price: product.price, quantity: 1 }];
+    });
+  }
+
+  function adjustCart(productId, delta) {
+    setCart(current => current
+      .map(item => item.productId === productId ? { ...item, quantity: item.quantity + delta } : item)
+      .filter(item => item.quantity > 0));
+  }
+
+  function placeOrder() {
+    if (!cart.length) {
+      setNotice('Add at least one menu item before placing an order.');
+      return;
+    }
+    const unavailable = cart.find(item => {
+      const product = data.products.find(entry => entry.id === item.productId);
+      return !product || !product.available || product.stock < item.quantity;
+    });
+    if (unavailable) {
+      setNotice(`${unavailable.name} is no longer available in the requested quantity.`);
+      return;
+    }
+
+    const order = {
+      id: createRestaurantId(),
+      number: `DD-${String(data.orders.length + 1).padStart(4, '0')}`,
+      date: todayKey(),
+      createdAt: new Date().toISOString(),
+      items: cart,
+      subtotal: cartSubtotal,
+      tax: taxAmount,
+      total: cartTotal,
+      paymentMethod,
+      orderType,
+      table: orderType === 'Dine In' ? tableNumber : '',
+      status: 'Pending',
+    };
+    commitData(current => ({
+      ...current,
+      products: current.products.map(product => {
+        const orderedItem = cart.find(item => item.productId === product.id);
+        return orderedItem ? { ...product, stock: product.stock - orderedItem.quantity } : product;
+      }),
+      orders: [order, ...current.orders],
+    }));
+    setLastOrder(order);
+    setCart([]);
+    setActivePage('orders');
+    setNotice(`Order ${order.number} created. Stock has been updated on this device.`);
+  }
+
+  function changeOrderStatus(orderId, status) {
+    commitData(current => {
+      const order = current.orders.find(entry => entry.id === orderId);
+      if (!order || order.status === 'Cancelled') return current;
+      const cancelled = status === 'Cancelled';
+      return {
+        ...current,
+        products: cancelled
+          ? current.products.map(product => {
+            const orderedItem = order.items.find(item => item.productId === product.id);
+            return orderedItem ? { ...product, stock: product.stock + orderedItem.quantity } : product;
+          })
+          : current.products,
+        orders: current.orders.map(entry => entry.id === orderId
+          ? { ...entry, status, stockRestored: cancelled }
+          : entry),
+      };
+    });
+  }
+
+  function addProduct(event) {
+    event.preventDefault();
+    const formNode = event.currentTarget;
+    const form = new FormData(formNode);
+    const name = String(form.get('name') || '').trim();
+    const price = Number(form.get('price'));
+    const stock = Number(form.get('stock'));
+    if (!name || !Number.isFinite(price) || price <= 0 || !Number.isInteger(stock) || stock < 0) {
+      setNotice('Enter a product name, a price above zero and a whole-number stock quantity.');
+      return;
+    }
+    commitData(current => ({
+      ...current,
+      products: [...current.products, {
+        id: createRestaurantId(),
+        name,
+        category: String(form.get('category') || 'Other').trim() || 'Other',
+        price,
+        stock,
+        veg: form.get('veg') === 'on',
+        available: true,
+      }],
+    }));
+    formNode.reset();
+    setNewProductOpen(false);
+    setNotice(`${name} added to the menu.`);
+  }
+
+  function addExpense(event) {
+    event.preventDefault();
+    const formNode = event.currentTarget;
+    const form = new FormData(formNode);
+    const title = String(form.get('title') || '').trim();
+    const amount = Number(form.get('amount'));
+    if (!title || !Number.isFinite(amount) || amount <= 0) {
+      setNotice('Enter an expense description and an amount above zero.');
+      return;
+    }
+    commitData(current => ({
+      ...current,
+      expenses: [{
+        id: createRestaurantId(),
+        title,
+        category: String(form.get('category') || 'Other'),
+        amount,
+        date: todayKey(),
+      }, ...current.expenses],
+    }));
+    formNode.reset();
+    setNewExpenseOpen(false);
+    setNotice('Expense saved on this device.');
+  }
+
+  function updateStock(productId, value) {
+    const stock = Number(value);
+    if (!Number.isInteger(stock) || stock < 0) {
+      setNotice('Stock must be a whole number greater than or equal to zero.');
+      return;
+    }
+    commitData(current => ({
+      ...current,
+      products: current.products.map(product => product.id === productId ? { ...product, stock } : product),
+    }));
+  }
+
+  function updateSettings(event) {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    const tax = Number(form.get('taxRate'));
+    if (!Number.isFinite(tax) || tax < 0 || tax > 100) {
+      setNotice('Tax rate must be between 0 and 100 percent.');
+      return;
+    }
+    commitData(current => ({
+      ...current,
+      settings: {
+        ...current.settings,
+        name: String(form.get('name') || '').trim() || 'Apna Restaurant',
+        address: String(form.get('address') || '').trim(),
+        phone: String(form.get('phone') || '').trim(),
+        gstin: String(form.get('gstin') || '').trim(),
+        taxRate: tax,
+      },
+    }));
+    setNotice('Restaurant settings saved.');
+  }
+
+  function openPage(page) {
+    setActivePage(page);
+    setMobileMenuOpen(false);
+    setNotice('');
+  }
+
+  return (
+    <div className={`${styles.app} ${data.settings.darkMode ? styles.dark : ''}`}>
+      <aside className={`${styles.sidebar} ${mobileMenuOpen ? styles.sidebarOpen : ''}`}>
+        <a className={styles.brand} href="/" aria-label="DevDukaan home">
+          <span className={styles.brandIcon}><Utensils size={18} /></span>
+          <span>{data.settings.name}<small>RESTAURANT POS</small></span>
+        </a>
+        <div className={styles.navCaption}>WORKSPACE</div>
+        <nav className={styles.nav}>
+          {navigation.map(({ id, label, icon: Icon }) => (
+            <button key={id} className={`${styles.navButton} ${activePage === id ? styles.navActive : ''}`} onClick={() => openPage(id)}>
+              <Icon size={18} strokeWidth={1.8} /> <span>{label}</span>
+              {id === 'kitchen' && pendingOrders.length > 0 && <b>{pendingOrders.length}</b>}
+            </button>
+          ))}
+        </nav>
+        <div className={styles.sidebarFoot}>
+          <span className={styles.deviceStatus}><i /> Saved on this device</span>
+          <span className={styles.expiryText}>Access until {new Date(user.expiresAtUtc).toLocaleDateString('en-IN')}</span>
+          <button className={styles.logoutButton} onClick={onLogout}>Sign out</button>
+          <a href="/">← Back to DevDukaan</a>
+        </div>
+      </aside>
+
+      <main className={styles.main}>
+        <header className={styles.topbar}>
+          <button className={styles.mobileMenu} onClick={() => setMobileMenuOpen(value => !value)} aria-label="Toggle navigation">
+            {mobileMenuOpen ? <X size={21} /> : <Menu size={21} />}
+          </button>
+          <div className={styles.breadcrumb}><span>Workspace</span><b>/</b>{navigation.find(item => item.id === activePage)?.label}</div>
+          <div className={styles.topActions}>
+            <span className={styles.todayLabel}>{new Date().toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' })}</span>
+            <button className={styles.profileButton} onClick={() => openPage('settings')} aria-label="Restaurant settings">AR</button>
+          </div>
+        </header>
+
+        <div className={styles.content}>
+          {notice && <div className={styles.notice} role="status">{notice}<button onClick={() => setNotice('')} aria-label="Dismiss message"><X size={16} /></button></div>}
+          {activePage === 'overview' && (
+            <Overview
+              data={data}
+              todaySales={todaySales}
+              todayExpenses={todayExpenses}
+              lowStock={lowStock}
+              pendingOrders={pendingOrders}
+              onNavigate={openPage}
+            />
+          )}
+          {activePage === 'pos' && (
+            <section>
+                  <PageHeading eyebrow="POINT OF SALE" title="Create an order" description="Tap a menu item to add it to the bill." />
+              <div className={styles.posLayout}>
+                <div className={styles.menuPanel}>
+                  <div className={styles.filters}>
+                    <input className={styles.search} value={search} onChange={event => setSearch(event.target.value)} placeholder="Search menu..." aria-label="Search menu" />
+                    <div className={styles.categoryList}>
+                      {categories.map(item => <button key={item} className={category === item ? styles.categoryActive : ''} onClick={() => setCategory(item)}>{item}</button>)}
+                    </div>
+                  </div>
+                  <div className={styles.productGrid}>
+                    {visibleProducts.map(product => (
+                      <button key={product.id} className={styles.productCard} disabled={product.stock === 0} onClick={() => addToCart(product)}>
+                        <span className={`${styles.foodMark} ${product.veg ? styles.vegMark : styles.nonVegMark}`}><i /></span>
+                        <strong>{product.name}</strong><small>{product.category} · {product.stock} left</small>
+                        <b>{money(product.price)}</b>
+                      </button>
+                    ))}
+                    {visibleProducts.length === 0 && <p className={styles.emptyState}>No available items match your search.</p>}
+                  </div>
+                </div>
+
+                <div className={styles.billPanel}>
+                  <div className={styles.billHeading}><div><span className={styles.eyebrow}>NEW BILL</span><h2>Current order</h2></div><ShoppingBag size={21} /></div>
+                  <div className={styles.orderFields}>
+                    <label>Order type
+                      <select value={orderType} onChange={event => setOrderType(event.target.value)}>
+                        {['Dine In', 'Takeaway', 'Home Delivery', 'Online Order'].map(type => <option key={type}>{type}</option>)}
+                      </select>
+                    </label>
+                    {orderType === 'Dine In' && <label>Table
+                      <select value={tableNumber} onChange={event => setTableNumber(event.target.value)}>
+                        {Array.from({ length: 12 }, (_, index) => <option key={index + 1}>{index + 1}</option>)}
+                      </select>
+                    </label>}
+                  </div>
+                  <div className={styles.cartItems}>
+                    {cart.length === 0 ? <div className={styles.cartEmpty}><ReceiptText size={28} /><p>Your bill is empty</p><small>Select an item from the menu</small></div> : cart.map(item => (
+                      <div className={styles.cartRow} key={item.productId}>
+                        <div><strong>{item.name}</strong><small>{money(item.price)} each</small></div>
+                        <div className={styles.quantity}>
+                          <button onClick={() => adjustCart(item.productId, -1)} aria-label={`Decrease ${item.name} quantity`}>−</button>
+                          <span>{item.quantity}</span>
+                          <button onClick={() => adjustCart(item.productId, 1)} aria-label={`Increase ${item.name} quantity`}>+</button>
+                        </div>
+                        <b>{money(item.price * item.quantity)}</b>
+                      </div>
+                    ))}
+                  </div>
+                  <div className={styles.billSummary}>
+                    <div><span>Subtotal</span><b>{money(cartSubtotal)}</b></div>
+                    <div><span>CGST ({taxRate / 2}%)</span><b>{money(taxAmount / 2)}</b></div>
+                    <div><span>SGST ({taxRate / 2}%)</span><b>{money(taxAmount / 2)}</b></div>
+                    <div className={styles.billTotal}><span>Total payable</span><strong>{money(cartTotal)}</strong></div>
+                  </div>
+                  <label className={styles.paymentLabel}>Payment mode
+                    <select value={paymentMethod} onChange={event => setPaymentMethod(event.target.value)}>
+                      {['Cash', 'UPI', 'Card', 'Bank transfer', 'Due'].map(method => <option key={method}>{method}</option>)}
+                    </select>
+                  </label>
+                  <button className={styles.primaryButton} onClick={placeOrder} disabled={!cart.length}>Place order · {money(cartTotal)}</button>
+                  <p className={styles.localNote}>Demo checkout records the selected payment mode; it does not collect or verify payments.</p>
+                </div>
+              </div>
+            </section>
+          )}
+          {activePage === 'orders' && (
+            <OrderList orders={data.orders} onStatus={changeOrderStatus} lastOrder={lastOrder || data.orders[0]} />
+          )}
+          {activePage === 'kitchen' && (
+            <Kitchen orders={data.orders.filter(order => ['Pending', 'Preparing'].includes(order.status))} onStatus={changeOrderStatus} />
+          )}
+          {activePage === 'menu' && (
+            <MenuStock products={data.products} onAdd={() => setNewProductOpen(true)} onStock={updateStock} onToggle={(id, available) => commitData(current => ({
+              ...current,
+              products: current.products.map(product => product.id === id ? { ...product, available } : product),
+            }))} />
+          )}
+          {activePage === 'expenses' && (
+            <Expenses expenses={data.expenses} todayExpenses={todayExpenses} onAdd={() => setNewExpenseOpen(true)} />
+          )}
+          {activePage === 'settings' && (
+            <Settings data={data} onSave={updateSettings} onTheme={() => commitData(current => ({
+              ...current,
+              settings: { ...current.settings, darkMode: !current.settings.darkMode },
+            }))} />
+          )}
+        </div>
+        <footer className={styles.appFooter}>Restaurant POS demo · Data is stored locally in this browser</footer>
+      </main>
+      {(lastOrder || data.orders[0]) && <ReceiptPrint order={lastOrder || data.orders[0]} settings={data.settings} />}
+
+      {newProductOpen && <Modal title="Add menu item" onClose={() => setNewProductOpen(false)}>
+        <form className={styles.form} onSubmit={addProduct}>
+          <label>Item name<input name="name" required maxLength="80" autoFocus /></label>
+          <div className={styles.formRow}>
+            <label>Price (₹)<input name="price" type="number" min="0.01" step="0.01" required /></label>
+            <label>Opening stock<input name="stock" type="number" min="0" step="1" defaultValue="0" required /></label>
+          </div>
+          <div className={styles.formRow}>
+            <label>Category<input name="category" defaultValue="Main Course" maxLength="40" /></label>
+            <label className={styles.checkLabel}><input name="veg" type="checkbox" defaultChecked /> Vegetarian</label>
+          </div>
+          <button className={styles.primaryButton} type="submit"><Plus size={17} /> Add to menu</button>
+        </form>
+      </Modal>}
+      {newExpenseOpen && <Modal title="Add expense" onClose={() => setNewExpenseOpen(false)}>
+        <form className={styles.form} onSubmit={addExpense}>
+          <label>Description<input name="title" required maxLength="100" autoFocus placeholder="e.g. Electricity bill" /></label>
+          <div className={styles.formRow}>
+            <label>Amount (₹)<input name="amount" type="number" min="0.01" step="0.01" required /></label>
+            <label>Category<select name="category">{['Rent', 'Electricity', 'Salary', 'Raw materials', 'Maintenance', 'Transport', 'Other'].map(item => <option key={item}>{item}</option>)}</select></label>
+          </div>
+          <button className={styles.primaryButton} type="submit"><Plus size={17} /> Save expense</button>
+        </form>
+      </Modal>}
+    </div>
+  );
+}
+
+function PageHeading({ eyebrow, title, description, action }) {
+  return (
+    <div className={styles.pageHeading}>
+      <div><span className={styles.eyebrow}>{eyebrow}</span><h1>{title}</h1><p>{description}</p></div>
+      {action}
+    </div>
+  );
+}
+
+function Overview({ data, todaySales, todayExpenses, lowStock, pendingOrders, onNavigate }) {
+  const recentOrders = data.orders.slice(0, 5);
+  return (
+    <>
+      <PageHeading eyebrow={`${new Date().toLocaleDateString('en-IN', { weekday: 'long' }).toUpperCase()}, RESTAURANT OVERVIEW`} title={`Good day, ${data.settings.name}`} description="Here is the latest activity for this device." action={<button className={styles.primaryButton} onClick={() => onNavigate('pos')}><Plus size={17} /> New order</button>} />
+      <div className={styles.metrics}>
+        <Metric icon={CircleDollarSign} label="Today's sales" value={money(todaySales)} tint="orange" />
+        <Metric icon={ReceiptText} label="Orders today" value={data.orders.filter(order => order.date === todayKey()).length} tint="blue" />
+        <Metric icon={Wallet} label="Expenses today" value={money(todayExpenses)} tint="purple" />
+        <Metric icon={Soup} label="Low stock items" value={lowStock} tint="green" />
+      </div>
+      <div className={styles.dashboardGrid}>
+        <section className={styles.panel}>
+          <div className={styles.panelHeading}><div><h2>Recent orders</h2><p>Latest bills from this device</p></div><button className={styles.textButton} onClick={() => onNavigate('orders')}>View all →</button></div>
+          {recentOrders.length ? <div className={styles.recentList}>
+            {recentOrders.map(order => <div className={styles.recentRow} key={order.id}>
+              <span className={styles.orderIcon}><ReceiptText size={17} /></span>
+              <div className={styles.recentInfo}><strong>{order.number}</strong><small>{order.orderType} · {order.items.length} items</small></div>
+              <b>{money(order.total)}</b><StatusBadge status={order.status} />
+            </div>)}
+          </div> : <EmptyState icon={ClipboardList} title="No orders yet" text="Start with a POS order to see your daily activity here." action={<button className={styles.secondaryButton} onClick={() => onNavigate('pos')}>Open POS</button>} />}
+        </section>
+        <section className={styles.panel}>
+          <div className={styles.panelHeading}><div><h2>Kitchen queue</h2><p>{pendingOrders.length} orders in progress</p></div><ChefHat size={20} /></div>
+          {pendingOrders.length ? pendingOrders.slice(0, 4).map(order => (
+            <div className={styles.queueRow} key={order.id}><div><strong>{order.number}</strong><small>{order.items.map(item => `${item.quantity} × ${item.name}`).join(', ')}</small></div><StatusBadge status={order.status} /></div>
+          )) : <EmptyState icon={ChefHat} title="Kitchen is clear" text="New POS orders will show in the kitchen queue." />}
+          <div className={styles.stockAlert}><span className={styles.alertIcon}><Layers3 size={17} /></span><span><b>{lowStock ? `${lowStock} items need restocking` : 'Stock levels look good'}</b><small>Check menu and inventory</small></span><button onClick={() => onNavigate('menu')} aria-label="Open inventory">→</button></div>
+        </section>
+      </div>
+      <div className={styles.demoNotice}><BarChart3 size={17} /><span><b>Local demo workspace</b> — sample menu items are preloaded. Orders, expenses and edits stay in this browser only.</span></div>
+    </>
+  );
+}
+
+function Metric({ icon: Icon, label, value, tint }) {
+  return <article className={styles.metricCard}><span className={`${styles.metricIcon} ${styles[tint]}`}><Icon size={20} /></span><span>{label}</span><strong>{value}</strong><small>Today</small></article>;
+}
+
+function EmptyState({ icon: Icon, title, text, action }) {
+  return <div className={styles.emptyState}><span className={styles.emptyIcon}><Icon size={22} /></span><strong>{title}</strong><p>{text}</p>{action}</div>;
+}
+
+function StatusBadge({ status }) {
+  const className = status === 'Ready' || status === 'Served' ? styles.statusDone : status === 'Preparing' ? styles.statusPreparing : status === 'Cancelled' ? styles.statusCancelled : styles.statusPending;
+  return <span className={`${styles.statusBadge} ${className}`}>{status}</span>;
+}
+
+function OrderList({ orders, onStatus, lastOrder }) {
+  return (
+    <>
+      <PageHeading eyebrow="BILLING HISTORY" title="Orders" description="Review order totals, payment modes and kitchen progress." action={lastOrder && <button className={styles.secondaryButton} onClick={() => window.print()}><Printer size={16} /> Print last bill</button>} />
+      <section className={styles.panel}>
+        {orders.length ? <div className={styles.tableWrap}><table className={styles.dataTable}>
+          <thead><tr><th>Order</th><th>Time</th><th>Type / table</th><th>Items</th><th>Payment</th><th>Total</th><th>Status</th><th>Update</th></tr></thead>
+          <tbody>{orders.map(order => <tr key={order.id}>
+            <td><strong>{order.number}</strong></td>
+            <td>{new Date(order.createdAt).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}</td>
+            <td>{order.orderType}{order.table ? ` · Table ${order.table}` : ''}</td>
+            <td>{order.items.reduce((sum, item) => sum + item.quantity, 0)}</td>
+            <td>{order.paymentMethod}</td>
+            <td><strong>{money(order.total)}</strong></td>
+            <td><StatusBadge status={order.status} /></td>
+            <td><select className={styles.statusSelect} value={order.status} disabled={order.status === 'Cancelled'} onChange={event => onStatus(order.id, event.target.value)} aria-label={`Update ${order.number} status`}>{['Pending', 'Preparing', 'Ready', 'Served', 'Cancelled'].map(status => <option key={status}>{status}</option>)}</select></td>
+          </tr>)}</tbody>
+        </table></div> : <EmptyState icon={ReceiptText} title="No bills have been created" text="Orders you place from POS will appear here." />}
+      </section>
+    </>
+  );
+}
+
+function Kitchen({ orders, onStatus }) {
+  return (
+    <>
+      <PageHeading eyebrow="KITCHEN DISPLAY" title="Kitchen queue" description="Move active tickets through preparation and service." />
+      {orders.length ? <div className={styles.kitchenGrid}>{orders.map(order => (
+        <article className={styles.kitchenCard} key={order.id}>
+          <header><span><ChefHat size={17} /> {order.number}</span><StatusBadge status={order.status} /></header>
+          <div className={styles.kitchenMeta}>{order.orderType}{order.table ? ` · Table ${order.table}` : ''} <span>{new Date(order.createdAt).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}</span></div>
+          <ul>{order.items.map(item => <li key={item.productId}><b>{item.quantity}×</b><span>{item.name}</span></li>)}</ul>
+          <div className={styles.kitchenTotal}>Total <b>{money(order.total)}</b></div>
+          <button className={styles.primaryButton} onClick={() => onStatus(order.id, order.status === 'Pending' ? 'Preparing' : 'Ready')}>
+            {order.status === 'Pending' ? 'Start preparing' : 'Mark ready'}
+          </button>
+        </article>
+      ))}</div> : <section className={styles.panel}><EmptyState icon={ChefHat} title="No active kitchen tickets" text="Orders from POS will appear here as soon as they are placed." /></section>}
+    </>
+  );
+}
+
+function MenuStock({ products, onAdd, onStock, onToggle }) {
+  return (
+    <>
+      <PageHeading eyebrow="CATALOG & INVENTORY" title="Menu and stock" description="Manage menu availability and track on-hand quantities." action={<button className={styles.primaryButton} onClick={onAdd}><Plus size={17} /> Add menu item</button>} />
+      <section className={styles.panel}>
+        <div className={styles.tableWrap}><table className={styles.dataTable}>
+          <thead><tr><th>Menu item</th><th>Category</th><th>Type</th><th>Price</th><th>Stock on hand</th><th>Availability</th></tr></thead>
+          <tbody>{products.map(product => <tr key={product.id}>
+            <td><span className={`${styles.foodMark} ${product.veg ? styles.vegMark : styles.nonVegMark}`}><i /></span><strong className={styles.productName}>{product.name}</strong></td>
+            <td>{product.category}</td><td>{product.veg ? 'Veg' : 'Non-veg'}</td>
+            <td>{money(product.price)}</td><td><StockInput key={`${product.id}-${product.stock}`} product={product} onSave={value => onStock(product.id, value)} /></td>
+            <td><button className={`${styles.availability} ${product.available ? styles.available : styles.unavailable}`} onClick={() => onToggle(product.id, !product.available)}>{product.available ? 'Available' : 'Hidden'}</button></td>
+          </tr>)}</tbody>
+        </table></div>
+      </section>
+      <p className={styles.helperText}>Stock is reduced automatically when an order is placed. This demo tracks finished menu-item quantities, not recipe ingredients.</p>
+    </>
+  );
+}
+
+function StockInput({ product, onSave }) {
+  const [value, setValue] = useState(String(product.stock));
+
+  return (
+    <input
+      className={styles.stockInput}
+      type="number"
+      min="0"
+      step="1"
+      value={value}
+      onChange={event => setValue(event.target.value)}
+      onBlur={() => {
+        const stock = Number(value);
+        if (Number.isInteger(stock) && stock >= 0) onSave(stock);
+        else setValue(String(product.stock));
+      }}
+      aria-label={`${product.name} stock`}
+    />
+  );
+}
+
+function Expenses({ expenses, todayExpenses, onAdd }) {
+  return (
+    <>
+      <PageHeading eyebrow="CASH FLOW" title="Expenses" description="Record and review daily operating expenses." action={<button className={styles.primaryButton} onClick={onAdd}><Plus size={17} /> Add expense</button>} />
+      <div className={styles.metrics}><Metric icon={Wallet} label="Today's expenses" value={money(todayExpenses)} tint="purple" /><Metric icon={CreditCard} label="Entries recorded" value={expenses.length} tint="blue" /></div>
+      <section className={styles.panel}>
+        <div className={styles.panelHeading}><div><h2>Expense ledger</h2><p>Expenses recorded on this device</p></div></div>
+        {expenses.length ? <div className={styles.tableWrap}><table className={styles.dataTable}>
+          <thead><tr><th>Date</th><th>Description</th><th>Category</th><th>Amount</th></tr></thead>
+          <tbody>{expenses.map(expense => <tr key={expense.id}><td>{expense.date}</td><td><strong>{expense.title}</strong></td><td>{expense.category}</td><td><strong>{money(expense.amount)}</strong></td></tr>)}</tbody>
+        </table></div> : <EmptyState icon={Wallet} title="No expenses recorded" text="Add expenses to keep a simple daily ledger." />}
+      </section>
+    </>
+  );
+}
+
+function Settings({ data, onSave, onTheme }) {
+  return (
+    <>
+      <PageHeading eyebrow="OUTLET CONFIGURATION" title="Settings" description="Set the restaurant identity and the demo billing tax rate." />
+      <div className={styles.settingsGrid}>
+        <form className={`${styles.panel} ${styles.settingsForm}`} onSubmit={onSave}>
+          <div className={styles.panelHeading}><div><h2>Restaurant details</h2><p>Used in the POS header and local receipts.</p></div></div>
+          <label>Restaurant name<input name="name" required maxLength="100" defaultValue={data.settings.name} /></label>
+          <label>Address<input name="address" maxLength="160" defaultValue={data.settings.address} /></label>
+          <div className={styles.formRow}>
+            <label>Phone<input name="phone" type="tel" maxLength="20" defaultValue={data.settings.phone} /></label>
+            <label>GSTIN (optional)<input name="gstin" maxLength="15" defaultValue={data.settings.gstin} /></label>
+          </div>
+          <label>GST rate (%)<input name="taxRate" type="number" min="0" max="100" step="0.01" defaultValue={data.settings.taxRate} /></label>
+          <button className={styles.primaryButton} type="submit">Save settings</button>
+        </form>
+        <section className={styles.panel}>
+          <div className={styles.panelHeading}><div><h2>Appearance</h2><p>Choose the display mode for this device.</p></div></div>
+          <div className={styles.themeRow}><div><strong>Dark mode</strong><small>Applies to this browser only.</small></div><button className={`${styles.switch} ${data.settings.darkMode ? styles.switchOn : ''}`} type="button" onClick={onTheme} role="switch" aria-checked={data.settings.darkMode}><i /></button></div>
+          <div className={styles.securityNote}><Layers3 size={18} /><p>This demo saves data in browser storage. It does not provide user accounts, cloud sync, backups, audit logs or secure multi-device access.</p></div>
+          <div className={styles.securityNote}><Printer size={18} /><p>Use your browser's print dialog for a basic bill. Bluetooth ESC/POS printer support is not configured in this web demo.</p></div>
+        </section>
+      </div>
+    </>
+  );
+}
+
+function Modal({ title, onClose, children }) {
+  return <div className={styles.modalBackdrop} role="presentation" onMouseDown={event => {
+    if (event.target === event.currentTarget) onClose();
+  }}>
+    <section className={styles.modal} role="dialog" aria-modal="true" aria-labelledby="restaurant-modal-title">
+      <header><h2 id="restaurant-modal-title">{title}</h2><button onClick={onClose} aria-label="Close dialog"><X size={19} /></button></header>
+      {children}
+    </section>
+  </div>;
+}
+
+function ReceiptPrint({ order, settings }) {
+  return (
+    <article className={styles.receiptPrint}>
+      <h1>{settings.name}</h1>
+      {settings.address && <p>{settings.address}</p>}
+      {settings.phone && <p>Phone: {settings.phone}</p>}
+      {settings.gstin && <p>GSTIN: {settings.gstin}</p>}
+      <hr />
+      <p>Invoice: {order.number}</p>
+      <p>Date: {new Date(order.createdAt).toLocaleString('en-IN')}</p>
+      <p>{order.orderType}{order.table ? ` · Table ${order.table}` : ''}</p>
+      <hr />
+      {order.items.map(item => <div className={styles.receiptRow} key={item.productId}>
+        <span>{item.name} × {item.quantity}</span><b>{money(item.price * item.quantity)}</b>
+      </div>)}
+      <hr />
+      <div className={styles.receiptRow}><span>Subtotal</span><b>{money(order.subtotal)}</b></div>
+      <div className={styles.receiptRow}><span>CGST</span><b>{money(order.tax / 2)}</b></div>
+      <div className={styles.receiptRow}><span>SGST</span><b>{money(order.tax / 2)}</b></div>
+      <div className={`${styles.receiptRow} ${styles.receiptGrandTotal}`}><span>Total</span><b>{money(order.total)}</b></div>
+      <p>Payment mode: {order.paymentMethod}</p>
+      <p className={styles.receiptThanks}>Thank you. Visit again!</p>
+    </article>
+  );
+}

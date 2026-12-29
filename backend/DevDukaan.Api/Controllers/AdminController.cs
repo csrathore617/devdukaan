@@ -5,6 +5,7 @@ using DevDukaan.Api.Data;
 using DevDukaan.Api.Models;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 
@@ -24,6 +25,7 @@ public class AdminController : ControllerBase
     }
 
     [AllowAnonymous]
+    [EnableRateLimiting("CareerPilotAuth")]
     [HttpPost("auth/login")]
     public async Task<IActionResult> Login([FromBody] LoginRequest request)
     {
@@ -43,14 +45,14 @@ public class AdminController : ControllerBase
         return Ok(new { token, expiresAtUtc = DateTime.UtcNow.AddMinutes(60) });
     }
 
-    [Authorize]
+    [Authorize(Roles = "Administrator")]
     [HttpGet("auth/me")]
     public IActionResult Me()
     {
         return Ok(new { userName = User.Identity?.Name ?? "admin", authenticated = true });
     }
 
-    [Authorize]
+    [Authorize(Roles = "Administrator")]
     [HttpGet("dashboard")]
     public async Task<IActionResult> GetDashboard()
     {
@@ -68,7 +70,7 @@ public class AdminController : ControllerBase
         return Ok(metrics);
     }
 
-    [Authorize]
+    [Authorize(Roles = "Administrator")]
     [HttpGet("inquiries")]
     public async Task<IActionResult> GetInquiries()
     {
@@ -79,7 +81,7 @@ public class AdminController : ControllerBase
         return Ok(inquiries);
     }
 
-    [Authorize]
+    [Authorize(Roles = "Administrator")]
     [HttpGet("projects")]
     public async Task<IActionResult> GetProjects()
     {
@@ -90,7 +92,7 @@ public class AdminController : ControllerBase
         return Ok(projects);
     }
 
-    [Authorize]
+    [Authorize(Roles = "Administrator")]
     [HttpPatch("inquiries/{id:int}")]
     public async Task<IActionResult> UpdateInquiry(int id, [FromBody] UpdateInquiryRequest request)
     {
@@ -125,7 +127,8 @@ public class AdminController : ControllerBase
             new Claim(JwtRegisteredClaimNames.Sub, user.UserName),
             new Claim(JwtRegisteredClaimNames.Email, user.Email),
             new Claim(ClaimTypes.Name, user.UserName),
-            new Claim(ClaimTypes.NameIdentifier, user.Id.ToString())
+            new Claim(ClaimTypes.NameIdentifier, user.Id.ToString()),
+            new Claim(ClaimTypes.Role, "Administrator")
         };
 
         var token = new JwtSecurityToken(

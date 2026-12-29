@@ -8,6 +8,7 @@ const quickLinks = [
   { label: 'Home', href: '#home' },
   { label: 'About Us', href: '#about' },
   { label: 'Services', href: '#services' },
+  { label: 'Restaurant POS', href: '/' },
   { label: 'CareerPilot', href: 'https://tatatech.tech/login' },
   { label: 'Our Work', href: '#portfolio' },
   { label: 'Contact Us', href: '#contact' },

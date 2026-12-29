@@ -13,7 +13,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("DevDukaan.Api")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Debug")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+e5450ff5ca60d81c59d269210fe22a1e4ee2d47b")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+34f01f45f8f30e97feb88a307e38c5f67e2b38d5")]
 [assembly: System.Reflection.AssemblyProductAttribute("DevDukaan.Api")]
 [assembly: System.Reflection.AssemblyTitleAttribute("DevDukaan.Api")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]

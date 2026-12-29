@@ -147,6 +147,23 @@ public class Program
             db.Database.EnsureCreated();
             db.Database.ExecuteSqlRaw(
                 """
+                CREATE TABLE IF NOT EXISTS "RestaurantUsers" (
+                    "Id" TEXT NOT NULL CONSTRAINT "PK_RestaurantUsers" PRIMARY KEY,
+                    "Email" TEXT NOT NULL,
+                    "FullName" TEXT NOT NULL,
+                    "PasswordHash" TEXT NOT NULL,
+                    "IsActive" INTEGER NOT NULL,
+                    "CreatedAtUtc" TEXT NOT NULL,
+                    "ExpiresAtUtc" TEXT NOT NULL
+                );
+                """);
+            db.Database.ExecuteSqlRaw(
+                """
+                CREATE UNIQUE INDEX IF NOT EXISTS "IX_RestaurantUsers_Email"
+                    ON "RestaurantUsers" ("Email");
+                """);
+            db.Database.ExecuteSqlRaw(
+                """
                 CREATE TABLE IF NOT EXISTS "CareerPilotUsers" (
                     "Id" TEXT NOT NULL CONSTRAINT "PK_CareerPilotUsers" PRIMARY KEY,
                     "Email" TEXT NOT NULL,
@@ -270,7 +287,7 @@ public class Program
             {
                 databaseConnection.Close();
             }
-            SeedData.Initialize(db);
+            SeedData.Initialize(db, builder.Configuration);
         }
 
         if (app.Environment.IsDevelopment())

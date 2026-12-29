@@ -55,9 +55,15 @@ export default function ServicesSection({ onQuote }) {
                 </div>
                 <h3>{s.title}</h3>
                 <p>{s.description}</p>
-                <button className={styles.action} onClick={onQuote}>
-                  Enquire Now <span aria-hidden="true">→</span>
-                </button>
+                {s.id === 'restaurant-pos' ? (
+                  <a className={styles.action} href="/restaurant">
+                    Open POS Demo <span aria-hidden="true">→</span>
+                  </a>
+                ) : (
+                  <button className={styles.action} onClick={onQuote}>
+                    Enquire Now <span aria-hidden="true">→</span>
+                  </button>
+                )}
               </article>
             );
           })}

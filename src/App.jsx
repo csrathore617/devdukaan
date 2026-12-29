@@ -22,9 +22,14 @@ import PackagesSection from './components/PackagesSection';
 import PrivacyPolicy from './pages/PrivacyPolicy';
 import Terms from './pages/Terms';
 import CareerPilot from './pages/CareerPilot';
+import RestaurantApp from './pages/RestaurantAppEntry';
 
 const PAGE_METADATA = {
   '/': {
+    title: 'Apna Restaurant | Sign in',
+    description: 'Sign in or create your restaurant workspace account.',
+  },
+  '/website': {
     title: 'DevDukaan.in | Website & Mobile App Development',
     description: 'DevDukaan.in develops modern websites, custom web applications and Android & iOS mobile apps for businesses.',
   },
@@ -52,6 +57,10 @@ const PAGE_METADATA = {
     title: 'CareerPilot Android App | DevDukaan',
     description: 'CareerPilot for Android is not published yet. Download information will be shared here when an APK is available.',
   },
+  '/restaurant': {
+    title: 'Restaurant POS & Management | DevDukaan',
+    description: 'A mobile-friendly restaurant POS demo for billing, kitchen orders, menu and inventory management.',
+  },
 };
 
 export default function App() {
@@ -64,7 +73,7 @@ export default function App() {
     const canonicalUrl = `https://www.devdukaan.in${metadataPath === '/' ? '/' : metadataPath}`;
     document.title = pageMetadata.title;
     document.querySelector('meta[name="description"]')?.setAttribute('content', pageMetadata.description);
-    const robots = metadataPath === '/careerpilot/login' || metadataPath === '/careerpilot/signup' || metadataPath === '/careerpilot/app'
+    const robots = metadataPath === '/' || metadataPath.startsWith('/restaurant') || metadataPath === '/careerpilot/login' || metadataPath === '/careerpilot/signup' || metadataPath === '/careerpilot/app'
       ? 'noindex, nofollow'
       : 'index, follow';
     document.querySelector('meta[name="robots"]')?.setAttribute('content', robots);
@@ -103,6 +112,7 @@ export default function App() {
 
   if (path === '/privacy-policy') return <PrivacyPolicy />;
   if (path === '/terms') return <Terms />;
+  if (path === '/' || path === '/restaurant' || path.startsWith('/restaurant/')) return <RestaurantApp path={path} />;
   if (path === '/careerpilot' || path.startsWith('/careerpilot/')) {
     return <CareerPilot path={path} />;
   }

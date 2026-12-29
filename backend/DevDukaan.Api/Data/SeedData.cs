@@ -1,22 +1,54 @@
 using DevDukaan.Api.Models;
 using Microsoft.EntityFrameworkCore;
+using System.ComponentModel.DataAnnotations;
+using System.Text;
 
 namespace DevDukaan.Api.Data;
 
 public static class SeedData
 {
-    public static void Initialize(AppDbContext context)
+    public static void Initialize(AppDbContext context, IConfiguration configuration)
     {
         context.Database.EnsureCreated();
 
-        if (!context.AdminUsers.Any())
+        var adminUserName = configuration["InitialAdmin:UserName"]?.Trim();
+        var adminEmail = configuration["InitialAdmin:Email"]?.Trim().ToLowerInvariant();
+        var adminPassword = configuration["InitialAdmin:Password"];
+        var adminSettingsCount = new[] { adminUserName, adminEmail, adminPassword }
+            .Count(value => !string.IsNullOrWhiteSpace(value));
+        if (adminSettingsCount is > 0 and < 3)
         {
-            var passwordHash = BCrypt.Net.BCrypt.HashPassword("admin123");
+            throw new InvalidOperationException(
+                "Configure InitialAdmin:UserName, InitialAdmin:Email, and InitialAdmin:Password together.");
+        }
+
+        var oldDefaultAdmin = context.AdminUsers.FirstOrDefault(user =>
+            user.UserName == "admin" && user.Email == "admin@devdukaan.in");
+        if (oldDefaultAdmin is not null &&
+            BCrypt.Net.BCrypt.Verify("admin123", oldDefaultAdmin.PasswordHash))
+        {
+            context.AdminUsers.Remove(oldDefaultAdmin);
+        }
+
+        if (!string.IsNullOrWhiteSpace(adminUserName) &&
+            !string.IsNullOrWhiteSpace(adminEmail) &&
+            !string.IsNullOrWhiteSpace(adminPassword) &&
+            !context.AdminUsers.Any())
+        {
+            if (adminUserName.Length > 64 ||
+                adminPassword.Length < 12 ||
+                Encoding.UTF8.GetByteCount(adminPassword) > 72 ||
+                !new EmailAddressAttribute().IsValid(adminEmail))
+            {
+                throw new InvalidOperationException(
+                    "InitialAdmin settings require a username of 64 characters or less, a valid email, and a password of 12-72 UTF-8 bytes.");
+            }
+
             context.AdminUsers.Add(new AdminUser
             {
-                UserName = "admin",
-                Email = "admin@devdukaan.in",
-                PasswordHash = passwordHash,
+                UserName = adminUserName,
+                Email = adminEmail,
+                PasswordHash = BCrypt.Net.BCrypt.HashPassword(adminPassword),
                 IsActive = true
             });
         }
