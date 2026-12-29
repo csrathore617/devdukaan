@@ -148,3 +148,18 @@ export async function handler(event) {
 
   return response(200, 'Enquiry submitted successfully.');
 }
+
+export default async function vercelHandler(req, res) {
+  const body = typeof req.body === 'string' ? req.body : JSON.stringify(req.body ?? {});
+  const result = await handler({
+    httpMethod: req.method,
+    headers: req.headers,
+    body,
+    isBase64Encoded: false,
+  });
+  res.status(result.statusCode);
+  for (const [name, value] of Object.entries(result.headers || {})) {
+    res.setHeader(name, value);
+  }
+  res.end(result.body);
+}

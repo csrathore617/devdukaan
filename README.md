@@ -84,7 +84,20 @@ Administrators sign in at `/restaurant/admin`. To provision the first administra
 
 No default administrator password is created. The admin panel can review restaurant accounts, change expiry dates, and enable/disable access. Expired and disabled accounts cannot sign in; active sessions are revalidated periodically. The public registration endpoint should be disabled or gated before a paid production launch if open trials are not intended.
 
-For separate frontend/API hosting, set `VITE_RESTAURANT_API_URL` to the public API origin at frontend build time and add the exact frontend origin to `Frontend__AllowedOrigins` on the API host. Local Vite development proxies restaurant and admin API requests to port `5181`.
+For local development, Vite proxies restaurant and admin API requests to the ASP.NET Core API at port `5181`.
+
+### Deploying the restaurant API on Vercel
+
+Vercel runs the restaurant endpoints as Node.js Functions at the same `/api/restaurant/*` paths used by the frontend. The frontend can keep `VITE_RESTAURANT_API_URL` empty. This adapter covers restaurant accounts, branches, settings, audits, and the restaurant admin login/user-management endpoints. The ASP.NET Core API remains the local development backend. CareerPilot and the general `/api/admin` dashboard still require the .NET API to be hosted separately.
+
+For a PostgreSQL database that does not already have these tables, run `supabase/migrations/20261229000000_vercel_restaurant_api.sql` once in the database's SQL console. It uses `CREATE TABLE IF NOT EXISTS` so it can also be applied to an existing app database. Then configure these private Vercel environment variables:
+
+- `DATABASE_URL`: PostgreSQL connection string for the database owner. For Supabase on Vercel, use its connection pooler connection string; do not use the public/anonymous API key.
+- `JWT_SETTINGS_KEY`: the same private JWT key used by the .NET API, at least 32 UTF-8 bytes. Keep the existing key if users already have active sessions.
+- `JWT_SETTINGS_ISSUER` and `JWT_SETTINGS_AUDIENCE`: optional; defaults are `DevDukaan.Api` and `DevDukaan.Web`.
+- `RESTAURANT_TRIAL_DAYS`: optional; defaults to `14`.
+
+The database must already contain an active `AdminUsers` account for `/restaurant/admin` sign-in. If it does not, create the first admin once from a trusted local shell with `DATABASE_URL`, `INITIAL_ADMIN_USERNAME`, `INITIAL_ADMIN_EMAIL`, and `INITIAL_ADMIN_PASSWORD` set, then run `npm run seed:restaurant-admin`. The script refuses to add an admin if one already exists. Keep all database credentials and JWT keys in Vercel's server-side environment settings; never use `VITE_` variables for them. After deployment, `https://<your-domain>/api/admin/health` checks the database connection and required tables; the restaurant adapter's auth endpoints are `/api/restaurant/auth/login` and `/api/restaurant/auth/register`.
 
 The Capacitor Android project is in `android/`. To build a local debug APK, install JDK 21 and Android Studio with the Android SDK/platform tools configured, then run:
 
