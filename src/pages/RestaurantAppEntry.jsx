@@ -129,7 +129,7 @@ export default function RestaurantAppEntry({ path }) {
     <main className={styles.authPage}>
       <section className={styles.authCard}>
         <aside className={styles.brandPanel}>
-          <a className={styles.productBrand} href="/" aria-label="Apna Restaurant login">
+          <a className={styles.productBrand} href="/restaurant" aria-label="Apna Restaurant login">
             <span><Utensils size={21} /></span>
             <b>Apna<span>Restaurant</span></b>
           </a>

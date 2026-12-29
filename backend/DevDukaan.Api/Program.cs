@@ -287,6 +287,7 @@ public class Program
             {
                 databaseConnection.Close();
             }
+            RestaurantSchema.Ensure(db);
             SeedData.Initialize(db, builder.Configuration);
         }
 

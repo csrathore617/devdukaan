@@ -1,6 +1,14 @@
 {
   "rewrites": [
     {
+      "source": "/restaurant",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/restaurant/:path*",
+      "destination": "/index.html"
+    },
+    {
       "source": "/privacy-policy",
       "destination": "/privacy-policy/index.html"
     },
