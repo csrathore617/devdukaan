@@ -86,6 +86,18 @@ No default administrator password is created. The admin panel can review restaur
 
 For local development, Vite proxies restaurant and admin API requests to the ASP.NET Core API at port `5181`.
 
+The restaurant API also provides a persistent data foundation for products, branch inventory, and orders. Authenticated restaurant routes are scoped to the owner in the access token and verify branch ownership:
+
+- `GET` / `POST` `/api/restaurant/branches/{branchId}/products`
+- `PUT` `/api/restaurant/branches/{branchId}/products/{productId}` for menu details and price
+- `PUT` `/api/restaurant/branches/{branchId}/products/{productId}/inventory`
+- `PUT` `/api/restaurant/branches/{branchId}/products/{productId}/availability`
+- `GET` / `POST` `/api/restaurant/branches/{branchId}/orders`
+- `PATCH` `/api/restaurant/branches/{branchId}/orders/{orderId}/status`
+- `GET` / `PUT` `/api/restaurant/settings` for the persisted restaurant tax rate and AI opt-in setting
+
+Order prices and totals are calculated by the API from the saved menu and restaurant tax setting, stock deduction is atomic, and cancelling an order restores its stock in the same transaction. Order items keep a price/name snapshot for history. The current POS screen still uses browser-local state; it has not yet been switched to these persistent endpoints. The API does not yet model ingredient recipes or raw-ingredient stock.
+
 ### Deploying the restaurant API on Netlify
 
 Netlify runs the restaurant endpoints as Functions at the same `/api/restaurant/*` paths used by the frontend. The frontend can keep `VITE_RESTAURANT_API_URL` empty. This function covers restaurant accounts, branches, settings, audits, and restaurant-admin login/user management. The ASP.NET Core API remains the local development backend. CareerPilot and the general admin dashboard still require the .NET API to be hosted separately.

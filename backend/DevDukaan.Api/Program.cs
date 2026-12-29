@@ -9,6 +9,7 @@ using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.AspNetCore.Http.Features;
+using Npgsql;
 
 namespace DevDukaan.Api;
 
@@ -86,7 +87,10 @@ public class Program
                     }));
         });
 
-        var connectionString = builder.Configuration.GetConnectionString("DefaultConnection") ?? "Data Source=devdukaan.db";
+        var databaseUrl = builder.Configuration["DATABASE_URL"];
+        var connectionString = !string.IsNullOrWhiteSpace(databaseUrl)
+            ? ParsePostgresDatabaseUrl(databaseUrl)
+            : builder.Configuration.GetConnectionString("DefaultConnection") ?? "Data Source=devdukaan.db";
         builder.Services.AddDbContext<AppDbContext>(options =>
         {
             // A PostgreSQL (Supabase) connection string starts with "Host=".
@@ -322,5 +326,30 @@ public class Program
         app.MapControllers();
 
         app.Run();
+    }
+
+    private static string ParsePostgresDatabaseUrl(string databaseUrl)
+    {
+        if (!Uri.TryCreate(databaseUrl, UriKind.Absolute, out var uri) ||
+            (uri.Scheme != "postgres" && uri.Scheme != "postgresql"))
+        {
+            throw new InvalidOperationException("DATABASE_URL must be a PostgreSQL connection URI.");
+        }
+
+        var credentialSeparator = uri.UserInfo.IndexOf(':');
+        if (credentialSeparator < 1)
+        {
+            throw new InvalidOperationException("DATABASE_URL must include a PostgreSQL username and password.");
+        }
+
+        return new NpgsqlConnectionStringBuilder
+        {
+            Host = uri.Host,
+            Port = uri.Port > 0 ? uri.Port : 5432,
+            Database = Uri.UnescapeDataString(uri.AbsolutePath.TrimStart('/')),
+            Username = Uri.UnescapeDataString(uri.UserInfo.Substring(0, credentialSeparator)),
+            Password = Uri.UnescapeDataString(uri.UserInfo.Substring(credentialSeparator + 1)),
+            SslMode = SslMode.Require
+        }.ConnectionString;
     }
 }

@@ -15,7 +15,7 @@ public class RestaurantSettingsController : RestaurantTenantController
     public async Task<IActionResult> Get()
     {
         var settings = await Db.RestaurantSettings.AsNoTracking().FirstOrDefaultAsync(s => s.OwnerId == OwnerId);
-        return Ok(new { aiEnabled = settings?.AiEnabled ?? false });
+        return Ok(new { aiEnabled = settings?.AiEnabled ?? false, taxRate = settings?.TaxRate ?? 5 });
     }
 
     [HttpPut("settings")]
@@ -29,10 +29,14 @@ public class RestaurantSettingsController : RestaurantTenantController
         }
 
         settings.AiEnabled = request.AiEnabled;
+        if (request.TaxRate is not null)
+        {
+            settings.TaxRate = request.TaxRate.Value;
+        }
         settings.UpdatedAtUtc = DateTime.UtcNow;
-        Audit("settings.ai", $"aiEnabled={request.AiEnabled}");
+        Audit("settings.ai", $"aiEnabled={request.AiEnabled}; taxRate={settings.TaxRate}");
         await Db.SaveChangesAsync();
-        return Ok(new { aiEnabled = settings.AiEnabled });
+        return Ok(new { aiEnabled = settings.AiEnabled, taxRate = settings.TaxRate });
     }
 
     [HttpGet("audit")]
@@ -47,4 +51,7 @@ public class RestaurantSettingsController : RestaurantTenantController
 public class UpdateRestaurantSettingsRequest
 {
     public bool AiEnabled { get; set; }
+
+    [System.ComponentModel.DataAnnotations.Range(typeof(decimal), "0", "100")]
+    public decimal? TaxRate { get; set; }
 }

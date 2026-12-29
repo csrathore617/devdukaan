@@ -14,6 +14,10 @@ public class AppDbContext : DbContext
     public DbSet<Branch> Branches => Set<Branch>();
     public DbSet<AuditEntry> AuditEntries => Set<AuditEntry>();
     public DbSet<RestaurantSettings> RestaurantSettings => Set<RestaurantSettings>();
+    public DbSet<RestaurantProduct> RestaurantProducts => Set<RestaurantProduct>();
+    public DbSet<RestaurantInventoryItem> RestaurantInventoryItems => Set<RestaurantInventoryItem>();
+    public DbSet<RestaurantOrder> RestaurantOrders => Set<RestaurantOrder>();
+    public DbSet<RestaurantOrderItem> RestaurantOrderItems => Set<RestaurantOrderItem>();
     public DbSet<CareerPilotUser> CareerPilotUsers => Set<CareerPilotUser>();
     public DbSet<CareerPilotProfile> CareerPilotProfiles => Set<CareerPilotProfile>();
     public DbSet<CareerPilotLinkedInConnection> CareerPilotLinkedInConnections => Set<CareerPilotLinkedInConnection>();
@@ -63,8 +67,57 @@ public class AppDbContext : DbContext
         modelBuilder.Entity<Inquiry>().Property(x => x.ReferenceId).HasMaxLength(50);
 
         modelBuilder.Entity<RestaurantSettings>().HasKey(x => x.OwnerId);
+        modelBuilder.Entity<RestaurantSettings>().Property(x => x.TaxRate).HasPrecision(5, 2);
         modelBuilder.Entity<Branch>().HasIndex(x => new { x.OwnerId, x.Name }).IsUnique();
         modelBuilder.Entity<AuditEntry>().HasIndex(x => new { x.OwnerId, x.CreatedAtUtc });
+        modelBuilder.Entity<RestaurantProduct>().HasIndex(x => x.OwnerId);
+        modelBuilder.Entity<RestaurantProduct>().Property(x => x.Name).HasMaxLength(120);
+        modelBuilder.Entity<RestaurantProduct>().Property(x => x.Category).HasMaxLength(60);
+        modelBuilder.Entity<RestaurantProduct>().Property(x => x.Price).HasPrecision(12, 2);
+        modelBuilder.Entity<RestaurantInventoryItem>()
+            .HasIndex(x => new { x.OwnerId, x.BranchId, x.ProductId })
+            .IsUnique();
+        modelBuilder.Entity<RestaurantInventoryItem>()
+            .HasOne<Branch>()
+            .WithMany()
+            .HasForeignKey(x => x.BranchId)
+            .OnDelete(DeleteBehavior.Restrict);
+        modelBuilder.Entity<RestaurantInventoryItem>()
+            .HasOne<RestaurantProduct>()
+            .WithMany()
+            .HasForeignKey(x => x.ProductId)
+            .OnDelete(DeleteBehavior.Restrict);
+        modelBuilder.Entity<RestaurantOrder>().HasIndex(x => new { x.OwnerId, x.BranchId, x.CreatedAtUtc });
+        modelBuilder.Entity<RestaurantOrder>()
+            .HasIndex(x => new { x.OwnerId, x.BranchId, x.OrderNumber })
+            .IsUnique();
+        modelBuilder.Entity<RestaurantOrder>().Property(x => x.OrderNumber).HasMaxLength(40);
+        modelBuilder.Entity<RestaurantOrder>().Property(x => x.OrderType).HasMaxLength(30);
+        modelBuilder.Entity<RestaurantOrder>().Property(x => x.TableNumber).HasMaxLength(40);
+        modelBuilder.Entity<RestaurantOrder>().Property(x => x.PaymentMethod).HasMaxLength(30);
+        modelBuilder.Entity<RestaurantOrder>().Property(x => x.Status).HasMaxLength(20);
+        modelBuilder.Entity<RestaurantOrder>().Property(x => x.Subtotal).HasPrecision(12, 2);
+        modelBuilder.Entity<RestaurantOrder>().Property(x => x.TaxRate).HasPrecision(5, 2);
+        modelBuilder.Entity<RestaurantOrder>().Property(x => x.TaxAmount).HasPrecision(12, 2);
+        modelBuilder.Entity<RestaurantOrder>().Property(x => x.Total).HasPrecision(12, 2);
+        modelBuilder.Entity<RestaurantOrder>()
+            .HasOne<Branch>()
+            .WithMany()
+            .HasForeignKey(x => x.BranchId)
+            .OnDelete(DeleteBehavior.Restrict);
+        modelBuilder.Entity<RestaurantOrder>()
+            .HasMany(x => x.Items)
+            .WithOne()
+            .HasForeignKey(x => x.OrderId)
+            .OnDelete(DeleteBehavior.Cascade);
+        modelBuilder.Entity<RestaurantOrderItem>().Property(x => x.ProductName).HasMaxLength(120);
+        modelBuilder.Entity<RestaurantOrderItem>().Property(x => x.UnitPrice).HasPrecision(12, 2);
+        modelBuilder.Entity<RestaurantOrderItem>().Property(x => x.LineTotal).HasPrecision(12, 2);
+        modelBuilder.Entity<RestaurantOrderItem>()
+            .HasOne<RestaurantProduct>()
+            .WithMany()
+            .HasForeignKey(x => x.ProductId)
+            .OnDelete(DeleteBehavior.Restrict);
 
         base.OnModelCreating(modelBuilder);
     }
