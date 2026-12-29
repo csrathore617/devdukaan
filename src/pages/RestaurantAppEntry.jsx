@@ -119,7 +119,7 @@ export default function RestaurantAppEntry({ path }) {
     return <RestaurantAdminPanel token={session.token} user={user} onLogout={signOut} />;
   }
   if (session?.role === 'RestaurantUser' && user) {
-    return <RestaurantWorkspace user={user} onLogout={signOut} />;
+    return <RestaurantWorkspace user={user} token={session.token} onLogout={signOut} />;
   }
 
   const isAdmin = mode === 'admin';
