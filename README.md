@@ -1,6 +1,6 @@
 # DevDukaan.in Visit
 
-DevDukaan.in is a responsive agency website built with React and Vite. Its shared enquiry form submits to a small Express API, which forwards enquiries to the configured Telegram chat without exposing the bot token to the browser.
+DevDukaan.in is a responsive agency website built with React and Vite. Its shared enquiry form submits to a Netlify Function, which forwards enquiries to the configured Telegram chat without exposing the bot token to the browser.
 
 ## Local development
 
@@ -17,7 +17,7 @@ In a second terminal run:
 npm run dev:api
 ```
 
-Vite runs at `http://localhost:5173` and proxies CareerPilot requests to the ASP.NET Core API at `http://localhost:5181`. The existing enquiry endpoint continues to use its separate Express/Netlify API. The CareerPilot API reads its database and JWT settings from ASP.NET Core configuration. Keep production secrets in the API host's environment settings.
+Vite runs at `http://localhost:5173` and proxies CareerPilot and restaurant requests to the ASP.NET Core API at `http://localhost:5181`. The enquiry endpoint is a Netlify Function in production. The .NET API reads its database and JWT settings from ASP.NET Core configuration. Keep production secrets in the API host's environment settings.
 
 The form calls `POST /api/enquiry`. To find the correct chat ID, start a conversation with [@DevdukaanAdmin_bot](https://t.me/DevdukaanAdmin_bot), send the bot a message, then inspect the `chat.id` in the bot's `getUpdates` response. For a group, add the bot, send a message in the group, and use that group's `chat.id` (usually a negative number). Never put the bot token in frontend code or publish it.
 
@@ -31,7 +31,7 @@ The API validates all four form fields, limits request size, times out Telegram 
 
 ## Deployment
 
-Deploy the Vite frontend as a static site and deploy the `server` API as a Node.js service. On the API host, install dependencies with `npm ci` and start it with `npm start`; configure `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` as private server environment variables. Set `ALLOWED_ORIGIN` to the exact deployed website origin. If the API is behind a trusted reverse proxy, set `TRUST_PROXY=true` only when appropriate for that host.
+Deploy the Vite frontend and Netlify Functions together. `netlify.toml` builds the frontend into `dist`, publishes it, and deploys functions from `netlify/functions`. Set `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` as private Netlify environment variables for the enquiry function.
 
 Set `VITE_API_URL` to the public API endpoint (for example, `https://api.example.com/api/enquiry`) when building the frontend for deployment. This URL is public configuration; it must not contain credentials. The frontend and API can also share an origin if the hosting platform proxies `/api` to the Node service.
 
@@ -74,7 +74,7 @@ This integration currently covers Adzuna search, per-user job saving, match scor
 
 ## Restaurant workspace, accounts, and Android wrapper
 
-The root route (`/`) is the restaurant sign-in page. The DevDukaan agency website is available at `/website`. Restaurant users can create an account with a 14-day trial (configurable with `Restaurant__TrialDays`), sign in at `/`, and use the mobile-friendly POS, menu/stock, kitchen, expense, and browser-print features. Restaurant accounts are stored in the API's SQLite database. Workspace orders and settings still live in user-specific browser storage; this is a demo, not a production POS. It does not provide cloud-syncing restaurant data, verified payments, online ordering, recipe inventory, or Bluetooth ESC/POS integration. Do not store real customer or payment data in the demo.
+The root route (`/`) is the restaurant sign-in page. The DevDukaan agency website is available at `/website`. Restaurant users can create an account with a 14-day trial, sign in at `/`, and use the mobile-friendly POS, menu/stock, kitchen, expense, and browser-print features. Local .NET development uses SQLite; the Netlify deployment stores restaurant accounts and branch/settings metadata in Supabase PostgreSQL. Workspace orders and settings still live in user-specific browser storage; this is a demo, not a production POS. It does not provide cloud-syncing restaurant data, verified payments, online ordering, recipe inventory, or Bluetooth ESC/POS integration. Do not store real customer or payment data in the demo.
 
 Administrators sign in at `/restaurant/admin`. To provision the first administrator, configure all three environment variables on the API host before its first startup with an empty admin table:
 
@@ -86,18 +86,18 @@ No default administrator password is created. The admin panel can review restaur
 
 For local development, Vite proxies restaurant and admin API requests to the ASP.NET Core API at port `5181`.
 
-### Deploying the restaurant API on Vercel
+### Deploying the restaurant API on Netlify
 
-Vercel runs the restaurant endpoints as Node.js Functions at the same `/api/restaurant/*` paths used by the frontend. The frontend can keep `VITE_RESTAURANT_API_URL` empty. This adapter covers restaurant accounts, branches, settings, audits, and the restaurant admin login/user-management endpoints. The ASP.NET Core API remains the local development backend. CareerPilot and the general `/api/admin` dashboard still require the .NET API to be hosted separately.
+Netlify runs the restaurant endpoints as Functions at the same `/api/restaurant/*` paths used by the frontend. The frontend can keep `VITE_RESTAURANT_API_URL` empty. This function covers restaurant accounts, branches, settings, audits, and restaurant-admin login/user management. The ASP.NET Core API remains the local development backend. CareerPilot and the general admin dashboard still require the .NET API to be hosted separately.
 
-For a PostgreSQL database that does not already have these tables, run `supabase/migrations/20261229000000_vercel_restaurant_api.sql` once in the database's SQL console. It uses `CREATE TABLE IF NOT EXISTS` so it can also be applied to an existing app database. Then configure these private Vercel environment variables:
+For a PostgreSQL database that does not already have these tables, run `supabase/migrations/20261229000000_restaurant_api.sql` once in the database's SQL console. It uses `CREATE TABLE IF NOT EXISTS` so it can also be applied to an existing app database. Then add these private Netlify environment variables with Functions scope:
 
-- `DATABASE_URL`: PostgreSQL connection string for the database owner. For Supabase on Vercel, use its connection pooler connection string; do not use the public/anonymous API key.
+- `DATABASE_URL`: PostgreSQL connection string for the database owner. For Supabase, use its connection pooler connection string; do not use the public/anonymous API key.
 - `JWT_SETTINGS_KEY`: the same private JWT key used by the .NET API, at least 32 UTF-8 bytes. Keep the existing key if users already have active sessions.
 - `JWT_SETTINGS_ISSUER` and `JWT_SETTINGS_AUDIENCE`: optional; defaults are `DevDukaan.Api` and `DevDukaan.Web`.
 - `RESTAURANT_TRIAL_DAYS`: optional; defaults to `14`.
 
-The database must already contain an active `AdminUsers` account for `/restaurant/admin` sign-in. If it does not, create the first admin once from a trusted local shell with `DATABASE_URL`, `INITIAL_ADMIN_USERNAME`, `INITIAL_ADMIN_EMAIL`, and `INITIAL_ADMIN_PASSWORD` set, then run `npm run seed:restaurant-admin`. The script refuses to add an admin if one already exists. Keep all database credentials and JWT keys in Vercel's server-side environment settings; never use `VITE_` variables for them. After deployment, `https://<your-domain>/api/admin/health` checks the database connection and required tables; the restaurant adapter's auth endpoints are `/api/restaurant/auth/login` and `/api/restaurant/auth/register`.
+The database must already contain an active `AdminUsers` account for `/restaurant/admin` sign-in. If it does not, create the first admin once from a trusted local shell with `DATABASE_URL`, `INITIAL_ADMIN_USERNAME`, `INITIAL_ADMIN_EMAIL`, and `INITIAL_ADMIN_PASSWORD` set, then run `npm run seed:restaurant-admin`. The script refuses to add an admin if one already exists. Keep database credentials and JWT keys in Netlify's server-side environment settings; never use `VITE_` variables for them. After deployment, `https://<your-domain>/api/admin/health` checks the database connection and required tables.
 
 The Capacitor Android project is in `android/`. To build a local debug APK, install JDK 21 and Android Studio with the Android SDK/platform tools configured, then run:
 
