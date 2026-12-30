@@ -86,7 +86,7 @@ export default function RestaurantAdminPanel({ token, user, onLogout }) {
   return (
     <main className={styles.adminPage}>
       <header className={styles.adminTopbar}>
-        <a className={styles.adminBrand} href="/restaurant" aria-label="Restaurant login">
+        <a className={styles.adminBrand} href={window.Capacitor?.isNativePlatform?.() ? undefined : '/restaurant'}>
           <img src="/billbites-logo.svg" alt="" width="32" height="32" /> BillBites <i>ADMIN</i>
         </a>
         <div className={styles.adminProfile}><span>{user.userName}</span><button onClick={onLogout}><LogOut size={15} /> Sign out</button></div>

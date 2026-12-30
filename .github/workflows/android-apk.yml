@@ -25,6 +25,7 @@ jobs:
       - run: npm run build
       # The web build copies the previous APK into dist; keep it out of the new one.
       - run: rm -rf dist/downloads
+      - run: node scripts/strip-web-only.js
       - run: npx cap sync android
       - run: chmod +x gradlew && ./gradlew assembleDebug
         working-directory: android

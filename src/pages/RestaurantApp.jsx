@@ -339,7 +339,7 @@ export function RestaurantWorkspace({ user, token, onLogout }) {
   return (
     <div className={`${styles.app} ${data.settings.darkMode ? styles.dark : ''}`}>
       <aside className={`${styles.sidebar} ${mobileMenuOpen ? styles.sidebarOpen : ''}`}>
-        <a className={styles.brand} href="/" aria-label="DevDukaan home">
+        <a className={styles.brand} href={window.Capacitor?.isNativePlatform?.() ? undefined : '/'}>
           <img src="/billbites-logo.svg" alt="" width="38" height="38" />
           <span>{data.settings.name}<small>RESTAURANT POS</small></span>
         </a>

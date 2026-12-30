@@ -10,8 +10,8 @@
     "build": "vite build && node scripts/generate-seo-pages.js",
     "lint": "eslint .",
     "preview": "vite preview",
-    "cap:sync": "npm run build && cap sync android",
-    "android:debug": "npm run build && cap sync android && cd android && gradlew.bat assembleDebug"
+    "cap:sync": "npm run build && node scripts/strip-web-only.js && cap sync android",
+    "android:debug": "npm run build && node scripts/strip-web-only.js && cap sync android && cd android && gradlew.bat assembleDebug"
   },
   "dependencies": {
     "@capacitor/core": "^9.2.1",
