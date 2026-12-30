@@ -1,5 +1,9 @@
 import { useEffect, useState } from 'react';
+
+import { ArrowDownToLine, ArrowLeft, ArrowRight, ChefHat, CircleCheck, LockKeyhole, ShieldCheck, } from 'lucide-react';
+
 import { ArrowDownToLine, ArrowLeft, Eye, EyeOff, LockKeyhole, Mail, User } from 'lucide-react';
+
 import { clearRestaurantSession, readRestaurantSession, restaurantApiRequest, writeRestaurantSession } from '../services/restaurantApi';
 import { RestaurantWorkspace } from './RestaurantApp';
 import RestaurantAdminPanel from './RestaurantAdminPanel';
@@ -136,6 +140,23 @@ export default function RestaurantAppEntry({ path }) {
 
   return (
     <main className={styles.authPage}>
+
+      <section className={styles.authCard}>
+        <aside className={styles.brandPanel}>
+          <a className={styles.productBrand} href="/restaurant" aria-label="BillBites login">
+            <img src="/billbites-logo.svg" alt="" width="42" height="42" />
+            <b>BillBites<span>RESTAURANT POS</span></b>
+          </a>
+          <div className={styles.brandCopy}>
+            <span className={styles.kicker}><ChefHat size={15} /> RESTAURANT OPERATIONS</span>
+            <h1>Your restaurant.<br /><span>In good hands.</span></h1>
+            <p>Billing, kitchen tickets and menu stock—one simple workspace for your team.</p>
+            <ul>
+              <li><CircleCheck size={17} /> Quick POS billing</li>
+              <li><CircleCheck size={17} /> Kitchen order tracking</li>
+              <li><CircleCheck size={17} /> Menu and stock in one place</li>
+            </ul>
+
       <section className={`${styles.authCard} ${isNativeApp() ? styles.appCard : ''}`}>
         {!isNativeApp() && <aside className={styles.showcase} aria-hidden="true">
           <h2>Bill fast.<br />Serve happy.</h2>
@@ -150,6 +171,7 @@ export default function RestaurantAppEntry({ path }) {
               <div><dt>GST 5%</dt><dd>₹24</dd></div>
               <div className={styles.receiptTotal}><dt>Total</dt><dd>₹504</dd></div>
             </dl>
+
           </div>
         </aside>}
 

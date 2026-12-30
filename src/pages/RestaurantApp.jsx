@@ -1,7 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
+
+  BarChart3, ChefHat, CircleDollarSign, ClipboardList, CreditCard, Grid2X2,
+  IndianRupee, Layers3, Store, Menu, Plus, Printer, ReceiptText, Settings2,
+
   Award, BarChart3, Brain, ChefHat, CircleDollarSign, ClipboardList, CreditCard, Grid2X2,
   HeartHandshake, IndianRupee, Layers3, Newspaper, Recycle, ShieldAlert, Store, Menu, Plus, Printer, ReceiptText, Settings2,
+
   ShoppingBag, Soup, Wallet, X, Calculator } from 'lucide-react';
 import { createRestaurantId, initialRestaurantState, loadRestaurantState, saveRestaurantState } from '../services/restaurantStore';
 import { restaurantApiRequest } from '../services/restaurantApi';
@@ -339,7 +344,11 @@ export function RestaurantWorkspace({ user, token, onLogout }) {
   return (
     <div className={`${styles.app} ${data.settings.darkMode ? styles.dark : ''}`}>
       <aside className={`${styles.sidebar} ${mobileMenuOpen ? styles.sidebarOpen : ''}`}>
+
+        <a className={styles.brand} href="/" aria-label="DevDukaan home">
+
         <a className={styles.brand} href={window.Capacitor?.isNativePlatform?.() ? undefined : '/'}>
+
           <img src="/billbites-logo.svg" alt="" width="38" height="38" />
           <span>{data.settings.name}<small>RESTAURANT POS</small></span>
         </a>
