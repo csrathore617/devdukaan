@@ -364,7 +364,7 @@ export function RestaurantWorkspace({ user, token, onLogout }) {
           <span className={styles.deviceStatus}><i /> Menu and orders saved online</span>
           <span className={styles.expiryText}>Access until {new Date(user.expiresAtUtc).toLocaleDateString('en-IN')}</span>
           <button className={styles.logoutButton} onClick={onLogout}>Sign out</button>
-          <a href="/">← Back to DevDukaan</a>
+          {!window.Capacitor?.isNativePlatform?.() && <a href="/">← Back to DevDukaan</a>}
         </div>
       </aside>
 

@@ -7,6 +7,9 @@ import styles from './RestaurantAuth.module.css';
 
 const apkDownloadUrl = import.meta.env.VITE_RESTAURANT_APK_URL || '/downloads/ApnaRestaurant.apk';
 
+// The installed app shows only sign-in: no website links and no app download.
+const isNativeApp = () => Boolean(window.Capacitor?.isNativePlatform?.());
+
 function getInitialSession() {
   try {
     return readRestaurantSession();
@@ -133,8 +136,8 @@ export default function RestaurantAppEntry({ path }) {
 
   return (
     <main className={styles.authPage}>
-      <section className={styles.authCard}>
-        <aside className={styles.showcase} aria-hidden="true">
+      <section className={`${styles.authCard} ${isNativeApp() ? styles.appCard : ''}`}>
+        {!isNativeApp() && <aside className={styles.showcase} aria-hidden="true">
           <h2>Bill fast.<br />Serve happy.</h2>
           <p>Billing, kitchen tickets and stock in one place.</p>
           <div className={styles.receipt}>
@@ -148,10 +151,10 @@ export default function RestaurantAppEntry({ path }) {
               <div className={styles.receiptTotal}><dt>Total</dt><dd>₹504</dd></div>
             </dl>
           </div>
-        </aside>
+        </aside>}
 
         <section className={styles.formPanel}>
-          <a className={styles.backLink} href="/website"><ArrowLeft size={15} /> DevDukaan website</a>
+          {!isNativeApp() && <a className={styles.backLink} href="/website"><ArrowLeft size={15} /> DevDukaan website</a>}
           <div className={styles.formContent}>
             <img className={styles.logo} src="/billbites-logo.svg" alt="" width="60" height="60" />
             <h1>{isAdmin ? 'Admin sign in' : isSignup ? 'Create your account' : 'Welcome to BillBites'}</h1>
@@ -197,13 +200,13 @@ export default function RestaurantAppEntry({ path }) {
             </form>
 
             <div className={styles.links}>
-              {apkDownloadUrl && <a href={apkDownloadUrl} download><ArrowDownToLine size={15} /> Android app</a>}
+              {!isNativeApp() && apkDownloadUrl && <a href={apkDownloadUrl} download><ArrowDownToLine size={15} /> Android app</a>}
               <button type="button" onClick={() => switchMode(isAdmin ? 'login' : 'admin')}>
                 {isAdmin ? <><ArrowLeft size={15} /> Restaurant sign in</> : <><LockKeyhole size={15} /> Admin</>}
               </button>
             </div>
           </div>
-          <div className={styles.legal}>© {new Date().getFullYear()} DevDukaan · <a href="/terms">Terms</a> · <a href="/privacy-policy">Privacy</a></div>
+          {!isNativeApp() && <div className={styles.legal}>© {new Date().getFullYear()} DevDukaan · <a href="/terms">Terms</a> · <a href="/privacy-policy">Privacy</a></div>}
         </section>
       </section>
     </main>
