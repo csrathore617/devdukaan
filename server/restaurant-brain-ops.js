@@ -732,10 +732,10 @@ export async function handleBrainOps({ method, path, body, ownerId, pool, transa
         }
         await db.query(
           `UPDATE "RestaurantStockTransfers"
-           SET "Status" = $1, "FoodSafetyVerified" = $2,
-             "ApprovedAtUtc" = CASE WHEN $1 = 'Approved' THEN NOW() ELSE "ApprovedAtUtc" END,
-             "DispatchedAtUtc" = CASE WHEN $1 = 'Dispatched' THEN NOW() ELSE "DispatchedAtUtc" END,
-             "ReceivedAtUtc" = CASE WHEN $1 = 'Received' THEN NOW() ELSE "ReceivedAtUtc" END
+           SET "Status" = $1::varchar, "FoodSafetyVerified" = $2,
+             "ApprovedAtUtc" = CASE WHEN $1::varchar = 'Approved' THEN NOW() ELSE "ApprovedAtUtc" END,
+             "DispatchedAtUtc" = CASE WHEN $1::varchar = 'Dispatched' THEN NOW() ELSE "DispatchedAtUtc" END,
+             "ReceivedAtUtc" = CASE WHEN $1::varchar = 'Received' THEN NOW() ELSE "ReceivedAtUtc" END
            WHERE "Id" = $3`,
           [nextStatus, safety, id],
         );
@@ -1034,8 +1034,8 @@ export async function handleBrainOps({ method, path, body, ownerId, pool, transa
       if (!['Open', 'Pending Approval', 'Approved', 'Resolved', 'Dismissed'].includes(nextStatus)) fail(400, 'Invalid status.');
       const data = await transaction(async db => {
         const res = await db.query(
-          `UPDATE "RestaurantServiceRecoveries" SET "Status" = $1, "ResolutionNotes" = COALESCE($2, "ResolutionNotes"),
-             "ResolvedAtUtc" = CASE WHEN $1 IN ('Resolved', 'Dismissed') THEN NOW() ELSE "ResolvedAtUtc" END
+          `UPDATE "RestaurantServiceRecoveries" SET "Status" = $1::varchar, "ResolutionNotes" = COALESCE($2, "ResolutionNotes"),
+             "ResolvedAtUtc" = CASE WHEN $1::varchar IN ('Resolved', 'Dismissed') THEN NOW() ELSE "ResolvedAtUtc" END
            WHERE "Id" = $3 AND "OwnerId" = $4`,
           [nextStatus, text(body?.resolutionNotes).slice(0, 400) || null, id, ownerId],
         );
