@@ -29,8 +29,11 @@ export async function handler(event) {
       this.body = body;
     },
   };
-  const path = event.queryStringParameters?.path || '';
-  const namespace = event.queryStringParameters?.namespace === 'admin' ? 'admin' : 'restaurant';
+  // A Netlify rewrite hands the function the URL the browser asked for, without the
+  // query string written in netlify.toml, so read the route from the path first.
+  const route = /^\/api\/(restaurant|admin)\/(.*?)\/?$/.exec(event.path || '');
+  const namespace = route?.[1] ?? (event.queryStringParameters?.namespace === 'admin' ? 'admin' : 'restaurant');
+  const path = route?.[2] ?? event.queryStringParameters?.path ?? '';
 
   await handleRestaurantApi(req, res, namespace, path);
   return {
