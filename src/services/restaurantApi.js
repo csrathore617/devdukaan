@@ -1,5 +1,7 @@
 const SESSION_KEY = 'devdukaan.restaurant.session';
-const API_BASE_URL = import.meta.env.VITE_RESTAURANT_API_URL || '';
+const DEFAULT_NATIVE_API = 'https://devdukaan.in';
+const API_BASE_URL = import.meta.env.VITE_RESTAURANT_API_URL
+  || (typeof window !== 'undefined' && window.Capacitor?.isNativePlatform?.() ? DEFAULT_NATIVE_API : '');
 
 export function readRestaurantSession() {
   try {
@@ -33,7 +35,7 @@ export async function restaurantApiRequest(path, { token, ...options } = {}) {
     });
   } catch (error) {
     if (error.name === 'AbortError') throw error;
-    throw new Error('Restaurant API se connection nahi ho pa raha. Backend start karne ke liye `npm run dev:api` chalayein.', { cause: error });
+    throw new Error('Server se connection nahi ho pa raha. Internet check karke dobara try karein.', { cause: error });
   }
 
   if (response.status === 204) return null;

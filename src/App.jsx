@@ -64,7 +64,7 @@ export default function App() {
   const path = window.location.pathname.replace(/\/+$/, '') || '/';
   // The Android app is the restaurant POS, so it opens there instead of on the website.
   const isNativeApp = Boolean(window.Capacitor?.isNativePlatform?.());
-  const isRestaurant = path === '/restaurant' || path.startsWith('/restaurant/') || (isNativeApp && path === '/');
+  const isRestaurant = path === '/restaurant' || path.startsWith('/restaurant/') || isNativeApp;
   const metadataPath = isRestaurant ? '/restaurant' : PAGE_METADATA[path] ? path : '/';
   const pageMetadata = PAGE_METADATA[metadataPath];
 

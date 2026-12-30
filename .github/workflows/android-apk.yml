@@ -1,0 +1,44 @@
+name: Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [login-design]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - run: npm ci
+      - run: npm run build
+      # The web build copies the previous APK into dist; keep it out of the new one.
+      - run: rm -rf dist/downloads
+      - run: node scripts/strip-web-only.js
+      - run: npx cap sync android
+      - run: chmod +x gradlew && ./gradlew assembleDebug
+        working-directory: android
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BillBites-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+      # Replace the APK that the website's download link serves.
+      - name: Save the APK to public/downloads
+        run: |
+          cp android/app/build/outputs/apk/debug/app-debug.apk public/downloads/ApnaRestaurant.apk
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add public/downloads/ApnaRestaurant.apk
+          git diff --cached --quiet || git commit -m "Update the Android APK"
+          git push

@@ -1,11 +1,18 @@
 import { useEffect, useState } from 'react';
+
 import { ArrowDownToLine, ArrowLeft, ArrowRight, ChefHat, CircleCheck, LockKeyhole, ShieldCheck, } from 'lucide-react';
+
+import { ArrowDownToLine, ArrowLeft, Eye, EyeOff, LockKeyhole, Mail, User } from 'lucide-react';
+
 import { clearRestaurantSession, readRestaurantSession, restaurantApiRequest, writeRestaurantSession } from '../services/restaurantApi';
 import { RestaurantWorkspace } from './RestaurantApp';
 import RestaurantAdminPanel from './RestaurantAdminPanel';
 import styles from './RestaurantAuth.module.css';
 
 const apkDownloadUrl = import.meta.env.VITE_RESTAURANT_APK_URL || '/downloads/ApnaRestaurant.apk';
+
+// The installed app shows only sign-in: no website links and no app download.
+const isNativeApp = () => Boolean(window.Capacitor?.isNativePlatform?.());
 
 function getInitialSession() {
   try {
@@ -20,6 +27,7 @@ export default function RestaurantAppEntry({ path }) {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(Boolean(session));
   const [sessionError, setSessionError] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [mode, setMode] = useState(
     path.endsWith('/admin') ? 'admin' : path.endsWith('/signup') ? 'signup' : 'login',
   );
@@ -124,9 +132,15 @@ export default function RestaurantAppEntry({ path }) {
 
   const isAdmin = mode === 'admin';
   const isSignup = mode === 'signup';
+  const switchMode = next => {
+    setSessionError('');
+    setShowPassword(false);
+    setMode(next);
+  };
 
   return (
     <main className={styles.authPage}>
+
       <section className={styles.authCard}>
         <aside className={styles.brandPanel}>
           <a className={styles.productBrand} href="/restaurant" aria-label="BillBites login">
@@ -142,75 +156,79 @@ export default function RestaurantAppEntry({ path }) {
               <li><CircleCheck size={17} /> Kitchen order tracking</li>
               <li><CircleCheck size={17} /> Menu and stock in one place</li>
             </ul>
+
+      <section className={`${styles.authCard} ${isNativeApp() ? styles.appCard : ''}`}>
+        {!isNativeApp() && <aside className={styles.showcase} aria-hidden="true">
+          <h2>Bill fast.<br />Serve happy.</h2>
+          <p>Billing, kitchen tickets and stock in one place.</p>
+          <div className={styles.receipt}>
+            <strong>BillBites</strong>
+            <small>Sample bill · Table 4</small>
+            <dl>
+              <div><dt>1 × Paneer Tikka</dt><dd>₹240</dd></div>
+              <div><dt>2 × Butter Naan</dt><dd>₹110</dd></div>
+              <div><dt>1 × Cold Coffee</dt><dd>₹130</dd></div>
+              <div><dt>GST 5%</dt><dd>₹24</dd></div>
+              <div className={styles.receiptTotal}><dt>Total</dt><dd>₹504</dd></div>
+            </dl>
+
           </div>
-          <div className={styles.brandFooter}><ShieldCheck size={15} /> Your account access is managed securely.</div>
-          <div className={styles.brandOrb} />
-        </aside>
+        </aside>}
 
         <section className={styles.formPanel}>
-          <a className={styles.backLink} href="/website"><ArrowLeft size={15} /> DevDukaan website</a>
+          {!isNativeApp() && <a className={styles.backLink} href="/website"><ArrowLeft size={15} /> DevDukaan website</a>}
           <div className={styles.formContent}>
-            <div className={styles.mobileBrand}><img src="/billbites-logo.svg" alt="" width="32" height="32" /> BillBites</div>
-            <span className={styles.formKicker}>{isAdmin ? 'ADMIN CONSOLE' : 'RESTAURANT WORKSPACE'}</span>
-            <h2>{isAdmin ? 'Administrator sign in' : isSignup ? 'Create your workspace' : 'Welcome back'}</h2>
+            <img className={styles.logo} src="/billbites-logo.svg" alt="" width="60" height="60" />
+            <h1>{isAdmin ? 'Admin sign in' : isSignup ? 'Create your account' : 'Welcome to BillBites'}</h1>
             <p className={styles.formIntro}>
-              {isAdmin
-                ? 'Sign in with your administrator credentials to manage restaurant accounts.'
-                : isSignup
-                  ? 'Start your restaurant account. New accounts include a limited trial.'
-                  : 'Sign in to pick up where your restaurant left off.'}
+              {isAdmin ? 'Manage restaurant accounts.' : isSignup ? 'New accounts include a limited trial.' : 'Sign in to your restaurant.'}
             </p>
+
+            {!isAdmin && <div className={styles.tabs}>
+              <button type="button" aria-pressed={!isSignup} onClick={() => switchMode('login')}>Sign in</button>
+              <button type="button" aria-pressed={isSignup} onClick={() => switchMode('signup')}>Create account</button>
+            </div>}
 
             {sessionError && <div className={styles.errorMessage} role="alert">{sessionError}</div>}
 
-            <form className={styles.authForm} onSubmit={handleLogin}>
+            <form className={styles.authForm} onSubmit={handleLogin} key={mode}>
               {isAdmin ? (
                 <label>Administrator username
-                  <input name="userName" autoComplete="username" required maxLength="64" autoFocus />
+                  <span className={styles.field}><User size={18} /><input name="userName" autoComplete="username" required maxLength="64" autoFocus /></span>
                 </label>
               ) : (
                 <>
                   {isSignup && <label>Your name
-                    <input name="fullName" autoComplete="name" required maxLength="120" autoFocus />
+                    <span className={styles.field}><User size={18} /><input name="fullName" autoComplete="name" required maxLength="120" autoFocus /></span>
                   </label>}
                   <label>Email address
-                    <input name="email" type="email" autoComplete="email" required maxLength="256" autoFocus={!isSignup} />
+                    <span className={styles.field}><Mail size={18} /><input name="email" type="email" autoComplete="email" required maxLength="256" autoFocus={!isSignup} /></span>
                   </label>
                 </>
               )}
               <label>Password
-                <input name="password" type="password" autoComplete={isSignup ? 'new-password' : 'current-password'} required minLength={isSignup ? 12 : 1} maxLength="128" />
+                <span className={styles.field}>
+                  <LockKeyhole size={18} />
+                  <input name="password" type={showPassword ? 'text' : 'password'} autoComplete={isSignup ? 'new-password' : 'current-password'} required minLength={isSignup ? 12 : 1} maxLength="128" />
+                  <button type="button" onClick={() => setShowPassword(value => !value)} aria-label={showPassword ? 'Hide password' : 'Show password'}>
+                    {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+                  </button>
+                </span>
                 {isSignup && <small>Use at least 12 characters.</small>}
               </label>
               <button className={styles.submitButton} type="submit" disabled={loading}>
-                {loading ? 'Please wait…' : isAdmin ? 'Sign in to admin' : isSignup ? 'Create account' : 'Sign in'}
-                {!loading && <ArrowRight size={17} />}
+                {loading ? 'Please wait…' : isSignup ? 'Create account' : 'Sign in'}
               </button>
             </form>
 
-            {!isAdmin && (
-              <div className={styles.switchMode}>
-                {isSignup ? 'Already have a workspace?' : 'New to BillBites?'}
-                <button onClick={() => { setSessionError(''); setMode(isSignup ? 'login' : 'signup'); }}>
-                  {isSignup ? 'Sign in' : 'Create account'}
-                </button>
-              </div>
-            )}
-
-            <div className={styles.apkPanel}>
-              <span className={styles.apkIcon}><ArrowDownToLine size={17} /></span>
-              <div><strong>Prefer Android?</strong><small>{apkDownloadUrl ? 'Download the latest restaurant app.' : 'Android APK is not published yet.'}</small></div>
-              {apkDownloadUrl
-                ? <a href={apkDownloadUrl} className={styles.apkButton} download>Get APK</a>
-                : <button className={styles.apkButton} disabled title="An APK download will be enabled after a verified release is available.">Coming soon</button>}
+            <div className={styles.links}>
+              {!isNativeApp() && apkDownloadUrl && <a href={apkDownloadUrl} download><ArrowDownToLine size={15} /> Android app</a>}
+              <button type="button" onClick={() => switchMode(isAdmin ? 'login' : 'admin')}>
+                {isAdmin ? <><ArrowLeft size={15} /> Restaurant sign in</> : <><LockKeyhole size={15} /> Admin</>}
+              </button>
             </div>
-
-            <button className={styles.adminLink} onClick={() => { setSessionError(''); setMode(isAdmin ? 'login' : 'admin'); }}>
-              {isAdmin ? <><ArrowLeft size={14} /> Back to restaurant login</> : <><LockKeyhole size={13} /> Administrator sign in</>}
-            </button>
-            <div className={styles.privacyNote}><LockKeyhole size={13} /> Passwords are protected; account access can expire.</div>
           </div>
-          <div className={styles.legal}>© {new Date().getFullYear()} DevDukaan · <a href="/terms">Terms</a> · <a href="/privacy-policy">Privacy</a></div>
+          {!isNativeApp() && <div className={styles.legal}>© {new Date().getFullYear()} DevDukaan · <a href="/terms">Terms</a> · <a href="/privacy-policy">Privacy</a></div>}
         </section>
       </section>
     </main>
