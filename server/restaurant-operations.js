@@ -1,4 +1,5 @@
 // Products, branch inventory and orders. Mirrors RestaurantOperationsController.cs.
+// Extended with optional discount, transaction charge, CustomerId, and Promise Engine ETA tracking.
 export const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const ORDER_TYPES = ['Dine In', 'Takeaway', 'Home Delivery', 'Online Order'];
 const PAYMENT_METHODS = ['Cash', 'UPI', 'Card', 'Bank transfer', 'Due'];
@@ -42,7 +43,11 @@ async function listProducts(db, ownerId, branchId, productId = null) {
   const result = await db.query(
     `SELECT p."Id" AS id, p."Name" AS name, p."Category" AS category, p."Price"::float8 AS price,
        COALESCE(i."Quantity", 0) AS stock, p."IsVegetarian" AS veg,
-       (p."IsActive" AND COALESCE(i."IsAvailable", FALSE)) AS available, i."BranchId" AS "branchId"
+       (p."IsActive" AND COALESCE(i."IsAvailable", FALSE)) AS available, i."BranchId" AS "branchId",
+       COALESCE(p."StandardPrepMinutes", 12) AS "prepMinutes",
+       COALESCE(p."DishComplexity", 'Medium') AS complexity,
+       COALESCE(p."KitchenStation", 'Main Kitchen') AS "kitchenStation",
+       COALESCE(p."RecipeVersion", 1) AS "recipeVersion"
      FROM "RestaurantProducts" p
      LEFT JOIN "RestaurantInventoryItems" i
        ON i."ProductId" = p."Id" AND i."OwnerId" = p."OwnerId" AND i."BranchId" = $2
@@ -59,6 +64,14 @@ async function listOrders(db, ownerId, branchId, orderId = null) {
        o."OrderType" AS "orderType", o."TableNumber" AS "table", o."PaymentMethod" AS "paymentMethod",
        o."Status" AS status, o."Subtotal"::float8 AS subtotal, o."TaxRate"::float8 AS "taxRate",
        o."TaxAmount"::float8 AS tax, o."Total"::float8 AS total,
+       COALESCE(o."DiscountAmount", 0)::float8 AS "discountAmount",
+       o."DiscountReason" AS "discountReason",
+       COALESCE(o."TransactionCharge", 0)::float8 AS "transactionCharge",
+       COALESCE(o."RefundAmount", 0)::float8 AS "refundAmount",
+       o."CustomerId" AS "customerId",
+       o."PromisedPrepMinutes" AS "promisedPrepMinutes",
+       o."ActualPrepMinutes" AS "actualPrepMinutes",
+       o."DelayedAlertSent" AS "delayedAlertSent",
        (SELECT json_agg(json_build_object('productId', i."ProductId", 'name', i."ProductName",
            'price', i."UnitPrice", 'quantity', i."Quantity", 'lineTotal', i."LineTotal") ORDER BY i."ProductName")
          FROM "RestaurantOrderItems" i WHERE i."OrderId" = o."Id") AS items
@@ -122,6 +135,25 @@ async function updateProduct(db, ownerId, branchId, productId, action, body) {
   return (await listProducts(db, ownerId, branchId, productId))[0];
 }
 
+async function estimatePromisedMinutes(db, ownerId, branchId, lines, settings) {
+  const queueRes = await db.query(
+    `SELECT COUNT(*)::int AS active FROM "RestaurantOrders"
+     WHERE "OwnerId" = $1 AND "BranchId" = $2 AND "Status" IN ('Pending', 'Preparing')`,
+    [ownerId, branchId],
+  );
+  const activeOrders = queueRes.rows[0]?.active ?? 0;
+  const capacity = Math.max(1, settings.stationCapacity || 4);
+  const staff = Math.max(1, settings.activeStaff || 2);
+  const complexityFactor = value => (value === 'High' ? 1.35 : value === 'Low' ? 0.85 : 1);
+  const basePrep = lines.reduce(
+    (max, line) => Math.max(max, Math.round((line.prepMinutes || 12) * complexityFactor(line.complexity))),
+    8,
+  );
+  const queuePenalty = Math.ceil((activeOrders * 5) / Math.min(capacity, Math.max(1, staff)));
+  const itemPenalty = Math.max(0, lines.reduce((sum, l) => sum + l.quantity, 0) - 2) * 1.5;
+  return Math.max(5, Math.min(180, Math.round(basePrep + queuePenalty + itemPenalty)));
+}
+
 async function createOrder(db, ownerId, branchId, body) {
   const items = Array.isArray(body?.items) ? body.items : [];
   if (!ORDER_TYPES.includes(body?.orderType)) fail(400, 'Order type is not supported.');
@@ -134,6 +166,23 @@ async function createOrder(db, ownerId, branchId, body) {
   const table = body.orderType === 'Dine In' ? text(body.tableNumber) : '';
   if (table.length > 40) fail(400, 'Table number is too long.');
 
+  const discountInput = Number(body?.discountAmount ?? 0);
+  if (!Number.isFinite(discountInput) || discountInput < 0 || discountInput > 10000000) {
+    fail(400, 'Discount must be a valid non-negative number.');
+  }
+  const discountReason = text(body?.discountReason).slice(0, 120) || null;
+
+  let customerId = null;
+  if (body?.customerId) {
+    if (!uuid.test(body.customerId)) fail(400, 'Customer ID is not valid.');
+    const custCheck = await db.query(
+      `SELECT "Id" FROM "RestaurantCustomers" WHERE "Id" = $1 AND "OwnerId" = $2`,
+      [body.customerId, ownerId],
+    );
+    if (!custCheck.rowCount) fail(404, 'Customer was not found.');
+    customerId = body.customerId;
+  }
+
   const lines = [];
   // Sorted so that two orders for the same products cannot deadlock.
   for (const item of [...items].sort((a, b) => a.productId.localeCompare(b.productId))) {
@@ -142,27 +191,47 @@ async function createOrder(db, ownerId, branchId, body) {
        FROM "RestaurantProducts" p
        WHERE i."OwnerId" = $1 AND i."BranchId" = $2 AND i."ProductId" = $3 AND i."Quantity" >= $4
          AND i."IsAvailable" AND p."Id" = i."ProductId" AND p."OwnerId" = $1 AND p."IsActive"
-       RETURNING p."Name" AS name, p."Price"::float8 AS price`,
+       RETURNING p."Name" AS name, p."Price"::float8 AS price,
+         COALESCE(p."StandardPrepMinutes", 12) AS "prepMinutes",
+         COALESCE(p."DishComplexity", 'Medium') AS complexity`,
       [ownerId, branchId, item.productId, item.quantity],
     );
     if (!updated.rowCount) fail(409, 'Stock changed or is unavailable. Refresh inventory and try again.');
-    const { name, price } = updated.rows[0];
-    lines.push({ ...item, name, price, paise: Math.round(price * 100) * item.quantity });
+    const { name, price, prepMinutes, complexity } = updated.rows[0];
+    lines.push({ ...item, name, price, prepMinutes, complexity, paise: Math.round(price * 100) * item.quantity });
   }
 
-  const setting = await db.query(`SELECT "TaxRate"::float8 AS rate FROM "RestaurantSettings" WHERE "OwnerId" = $1`, [ownerId]);
-  const taxRate = setting.rows[0]?.rate ?? 5;
-  const subtotal = lines.reduce((sum, line) => sum + line.paise, 0);
-  const tax = Math.round(Math.round(subtotal * taxRate * 100) / 10000);
+  const settingRes = await db.query(
+    `SELECT "TaxRate"::float8 AS rate,
+       COALESCE("DefaultTransactionFeePercent", 2)::float8 AS "feePct",
+       COALESCE("KitchenStationCapacity", 4)::int AS "stationCapacity",
+       COALESCE("ActiveKitchenStaff", 2)::int AS "activeStaff",
+       COALESCE("AiEnabled", FALSE) AS "aiEnabled"
+     FROM "RestaurantSettings" WHERE "OwnerId" = $1`,
+    [ownerId],
+  );
+  const setting = settingRes.rows[0] || { rate: 5, feePct: 2, stationCapacity: 4, activeStaff: 2, aiEnabled: false };
+  const taxRate = setting.rate ?? 5;
+  const subtotalPaise = lines.reduce((sum, line) => sum + line.paise, 0);
+  const discountPaise = Math.min(subtotalPaise, Math.round(discountInput * 100));
+  const taxablePaise = Math.max(0, subtotalPaise - discountPaise);
+  const taxPaise = Math.round(Math.round(taxablePaise * taxRate * 100) / 10000);
+  const totalPaise = taxablePaise + taxPaise;
+  const feeApplies = ['Card', 'UPI', 'Bank transfer'].includes(body.paymentMethod);
+  const txChargePaise = feeApplies ? Math.round((totalPaise * setting.feePct) / 100) : 0;
+  const promisedPrep = await estimatePromisedMinutes(db, ownerId, branchId, lines, setting);
+
   const order = (await db.query(
     `INSERT INTO "RestaurantOrders" ("Id", "OwnerId", "BranchId", "OrderNumber", "OrderType", "TableNumber",
-       "PaymentMethod", "Status", "Subtotal", "TaxRate", "TaxAmount", "Total", "CreatedAtUtc")
+       "PaymentMethod", "Status", "Subtotal", "TaxRate", "TaxAmount", "Total",
+       "DiscountAmount", "DiscountReason", "TransactionCharge", "CustomerId", "PromisedPrepMinutes", "CreatedAtUtc")
      SELECT g.id, $1, $2, 'DD-' || to_char(NOW() AT TIME ZONE 'UTC', 'YYYYMMDD') || '-' || upper(left(replace(g.id::text, '-', ''), 8)),
-       $3, $4, $5, 'Pending', $6, $7, $8, $9, NOW()
+       $3, $4, $5, 'Pending', $6, $7, $8, $9, $10, $11, $12, $13, $14, NOW()
      FROM (SELECT gen_random_uuid() AS id) g
      RETURNING "Id" AS id, "OrderNumber" AS number`,
     [ownerId, branchId, body.orderType, table || null, body.paymentMethod,
-      subtotal / 100, taxRate, tax / 100, (subtotal + tax) / 100],
+      subtotalPaise / 100, taxRate, taxPaise / 100, totalPaise / 100,
+      discountPaise / 100, discountReason, txChargePaise / 100, customerId, promisedPrep],
   )).rows[0];
   for (const line of lines) {
     await db.query(
@@ -171,19 +240,73 @@ async function createOrder(db, ownerId, branchId, body) {
       [order.id, line.productId, line.name, line.price, line.quantity, line.paise / 100],
     );
   }
-  await audit(db, ownerId, branchId, 'order.created', `${order.number}; total=${(subtotal + tax) / 100}`);
+  await audit(db, ownerId, branchId, 'order.created',
+    `${order.number}; total=${totalPaise / 100}; discount=${discountPaise / 100}; eta=${promisedPrep}m`);
+
+  if (setting.aiEnabled && body.orderType === 'Online Order') {
+    const rules = await db.query(
+      `SELECT "Id" AS id, "Name" AS name FROM "RestaurantAutomationRules"
+       WHERE "OwnerId" = $1 AND "TriggerEvent" = 'online_order_accepted' AND "IsEnabled" = TRUE`,
+      [ownerId],
+    );
+    for (const rule of rules.rows) {
+      await db.query(
+        `INSERT INTO "RestaurantAutomationLogs" ("Id", "OwnerId", "BranchId", "RuleId", "TriggerEvent", "Status", "Summary", "PayloadJson")
+         VALUES (gen_random_uuid(), $1, $2, $3, 'online_order_accepted', 'Executed', $4, $5::jsonb)`,
+        [ownerId, branchId, rule.id, `Routed ${order.number} (${lines.length} items) to kitchen stations`,
+          JSON.stringify({ orderNumber: order.number, promisedPrepMinutes: promisedPrep })],
+      );
+    }
+  }
+
   return (await listOrders(db, ownerId, branchId, order.id))[0];
 }
 
 async function updateOrderStatus(db, ownerId, branchId, orderId, status) {
   const order = (await db.query(
-    `SELECT "OrderNumber" AS number, "Status" AS status FROM "RestaurantOrders"
+    `SELECT "OrderNumber" AS number, "Status" AS status, "CreatedAtUtc" AS "createdAt",
+       "PreparingStartedAtUtc" AS "startedAt", "PromisedPrepMinutes" AS "promisedPrepMinutes",
+       "CustomerId" AS "customerId"
+     FROM "RestaurantOrders"
      WHERE "Id" = $1 AND "OwnerId" = $2 AND "BranchId" = $3 FOR UPDATE`,
     [orderId, ownerId, branchId],
   )).rows[0];
   if (!order) fail(404, 'Order was not found.');
   if (!NEXT_STATUS[order.status]?.includes(status)) fail(409, `Order cannot move from ${order.status} to ${status}.`);
-  await db.query(`UPDATE "RestaurantOrders" SET "Status" = $1 WHERE "Id" = $2`, [status, orderId]);
+
+  let actualPrep = null;
+  let delayed;
+  if (status === 'Preparing') {
+    await db.query(
+      `UPDATE "RestaurantOrders" SET "Status" = $1, "PreparingStartedAtUtc" = COALESCE("PreparingStartedAtUtc", NOW()) WHERE "Id" = $2`,
+      [status, orderId],
+    );
+  } else if (status === 'Ready') {
+    const startRef = new Date(order.startedAt || order.createdAt).getTime();
+    actualPrep = Math.max(0, Math.round((Date.now() - startRef) / 60000));
+    delayed = Boolean(order.promisedPrepMinutes && actualPrep > order.promisedPrepMinutes * 1.25);
+    await db.query(
+      `UPDATE "RestaurantOrders" SET "Status" = $1, "ReadyAtUtc" = NOW(), "ActualPrepMinutes" = $2,
+         "DelayedAlertSent" = ("DelayedAlertSent" OR $3) WHERE "Id" = $4`,
+      [status, actualPrep, delayed, orderId],
+    );
+    if (delayed) {
+      await db.query(
+        `INSERT INTO "RestaurantServiceRecoveries"
+           ("Id", "OwnerId", "BranchId", "OrderId", "CustomerId", "IssueType", "Severity",
+            "Description", "SuggestedAction", "ProposedCompensation", "RequiresApproval", "Status")
+         VALUES (gen_random_uuid(), $1, $2, $3, $4, 'Delayed-order', 'Medium', $5,
+           'Send polite delay apology and request customer feedback after service.', 0, FALSE, 'Open')`,
+        [ownerId, branchId, orderId, order.customerId,
+          `Order ${order.number} took ${actualPrep} min vs promised ${order.promisedPrepMinutes} min.`],
+      );
+    }
+  } else if (status === 'Served') {
+    await db.query(`UPDATE "RestaurantOrders" SET "Status" = $1, "ServedAtUtc" = NOW() WHERE "Id" = $2`, [status, orderId]);
+  } else {
+    await db.query(`UPDATE "RestaurantOrders" SET "Status" = $1 WHERE "Id" = $2`, [status, orderId]);
+  }
+
   if (status === 'Cancelled') {
     await db.query(
       `UPDATE "RestaurantInventoryItems" i SET "Quantity" = i."Quantity" + o."Quantity", "UpdatedAtUtc" = NOW()
@@ -192,7 +315,8 @@ async function updateOrderStatus(db, ownerId, branchId, orderId, status) {
       [orderId, ownerId, branchId],
     );
   }
-  await audit(db, ownerId, branchId, 'order.status', `${order.number}; ${status}`);
+  await audit(db, ownerId, branchId, 'order.status',
+    `${order.number}; ${status}${actualPrep !== null ? `; actualPrep=${actualPrep}m` : ''}`);
   return (await listOrders(db, ownerId, branchId, orderId))[0];
 }
 

@@ -1,5 +1,7 @@
 const SESSION_KEY = 'devdukaan.restaurant.session';
-const API_BASE_URL = import.meta.env.VITE_RESTAURANT_API_URL || '';
+const DEFAULT_NATIVE_API = 'https://devdukaan.in';
+const API_BASE_URL = import.meta.env.VITE_RESTAURANT_API_URL
+  || (typeof window !== 'undefined' && window.Capacitor?.isNativePlatform?.() ? DEFAULT_NATIVE_API : '');
 
 export function readRestaurantSession() {
   try {
