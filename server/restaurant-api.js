@@ -5,6 +5,8 @@ import bcrypt from 'bcryptjs';
 import pg from 'pg';
 import { handleCosting } from './restaurant-costing.js';
 import { handleOperations } from './restaurant-operations.js';
+import { handleBrain } from './restaurant-brain.js';
+import { handleBrainOps } from './restaurant-brain-ops.js';
 
 const { Pool } = pg;
 const ROLE_CLAIM = 'http://schemas.microsoft.com/ws/2008/06/identity/claims/role';
@@ -334,7 +336,10 @@ async function handleRestaurant(req, res, path) {
   if (!claims) return;
 
   const context = { method, path, body: readBody(req), ownerId: claims.id, pool: getPool(), transaction };
-  const operation = await handleOperations(context) || await handleCosting(context);
+  const operation = await handleOperations(context)
+    || await handleCosting(context)
+    || await handleBrain(context)
+    || await handleBrainOps(context);
   if (operation) return send(res, operation.status, operation.data);
 
   if (path === 'branches' && method === 'GET') {
@@ -515,7 +520,27 @@ async function handleAdmin(req, res, path) {
   return error(res, 404, 'API endpoint was not found.');
 }
 
+const ALLOWED_ORIGINS = new Set([
+  'https://localhost',
+  'capacitor://localhost',
+  'http://localhost',
+  'http://localhost:5173',
+  'https://devdukaan.in',
+  'https://www.devdukaan.in',
+]);
+
+function applyCors(req, res) {
+  const origin = req.headers?.origin;
+  if (origin && ALLOWED_ORIGINS.has(origin)) {
+    res.setHeader('Access-Control-Allow-Origin', origin);
+    res.setHeader('Vary', 'Origin');
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+  }
+}
+
 export async function handleRestaurantApi(req, res, namespace, pathOverride) {
+  applyCors(req, res);
   if (req.method === 'OPTIONS') {
     res.status(204).end();
     return;
