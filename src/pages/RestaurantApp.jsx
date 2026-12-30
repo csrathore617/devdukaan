@@ -6,6 +6,7 @@ import {
 } from 'lucide-react';
 import { createRestaurantId, initialRestaurantState, loadRestaurantState, saveRestaurantState } from '../services/restaurantStore';
 import RestaurantBranches from './RestaurantBranches';
+import { useBranchData } from './useBranchData';
 import styles from './RestaurantApp.module.css';
 
 const navigation = [
@@ -25,6 +26,8 @@ const money = amount => new Intl.NumberFormat('en-IN', {
   maximumFractionDigits: 2,
 }).format(Number(amount) || 0);
 
+const allowedNext = { Pending: ['Preparing', 'Cancelled'], Preparing: ['Ready', 'Cancelled'], Ready: ['Served', 'Cancelled'] };
+
 const todayKey = () => new Date().toLocaleDateString('en-CA');
 
 function getInitialData(userId) {
@@ -42,7 +45,7 @@ function getInitialData(userId) {
 export function RestaurantWorkspace({ user, token, onLogout }) {
   const [loaded] = useState(() => getInitialData(user.id));
   const canPersist = loaded.canPersist;
-  const [data, setData] = useState(loaded.state);
+  const [localData, setData] = useState(loaded.state);
   const dataRef = useRef(loaded.state);
   const [notice, setNotice] = useState(loaded.warning);
   const [activePage, setActivePage] = useState('overview');
@@ -56,6 +59,15 @@ export function RestaurantWorkspace({ user, token, onLogout }) {
   const [newExpenseOpen, setNewExpenseOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [lastOrder, setLastOrder] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const server = useBranchData(token, user.id, activePage, setNotice);
+  // Menu, orders and tax come from the server; expenses and receipt details stay on this device.
+  const data = {
+    ...localData,
+    products: server.products,
+    orders: server.orders,
+    settings: { ...localData.settings, taxRate: server.taxRate },
+  };
 
   function commitData(update) {
     const next = typeof update === 'function' ? update(dataRef.current) : update;
@@ -103,69 +115,51 @@ export function RestaurantWorkspace({ user, token, onLogout }) {
       .filter(item => item.quantity > 0));
   }
 
-  function placeOrder() {
+  async function save(action) {
+    if (!server.ready) {
+      setNotice('Add or select an active branch first.');
+      return false;
+    }
+    setBusy(true);
+    try {
+      await action(`branches/${server.branchId}`);
+      await server.reload();
+      return true;
+    } catch (error) {
+      setNotice(error.message);
+      server.reload().catch(() => {});
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function placeOrder() {
     if (!cart.length) {
       setNotice('Add at least one menu item before placing an order.');
       return;
     }
-    const unavailable = cart.find(item => {
-      const product = data.products.find(entry => entry.id === item.productId);
-      return !product || !product.available || product.stock < item.quantity;
+    let order;
+    const saved = await save(async base => {
+      order = await server.request(`${base}/orders`, 'POST', {
+        orderType,
+        tableNumber: orderType === 'Dine In' ? tableNumber : '',
+        paymentMethod,
+        items: cart.map(item => ({ productId: item.productId, quantity: item.quantity })),
+      });
     });
-    if (unavailable) {
-      setNotice(`${unavailable.name} is no longer available in the requested quantity.`);
-      return;
-    }
-
-    const order = {
-      id: createRestaurantId(),
-      number: `DD-${String(data.orders.length + 1).padStart(4, '0')}`,
-      date: todayKey(),
-      createdAt: new Date().toISOString(),
-      items: cart,
-      subtotal: cartSubtotal,
-      tax: taxAmount,
-      total: cartTotal,
-      paymentMethod,
-      orderType,
-      table: orderType === 'Dine In' ? tableNumber : '',
-      status: 'Pending',
-    };
-    commitData(current => ({
-      ...current,
-      products: current.products.map(product => {
-        const orderedItem = cart.find(item => item.productId === product.id);
-        return orderedItem ? { ...product, stock: product.stock - orderedItem.quantity } : product;
-      }),
-      orders: [order, ...current.orders],
-    }));
+    if (!order) return;
     setLastOrder(order);
     setCart([]);
     setActivePage('orders');
-    setNotice(`Order ${order.number} created. Stock has been updated on this device.`);
+    if (saved) setNotice(`Order ${order.number} created and saved.`);
   }
 
   function changeOrderStatus(orderId, status) {
-    commitData(current => {
-      const order = current.orders.find(entry => entry.id === orderId);
-      if (!order || order.status === 'Cancelled') return current;
-      const cancelled = status === 'Cancelled';
-      return {
-        ...current,
-        products: cancelled
-          ? current.products.map(product => {
-            const orderedItem = order.items.find(item => item.productId === product.id);
-            return orderedItem ? { ...product, stock: product.stock + orderedItem.quantity } : product;
-          })
-          : current.products,
-        orders: current.orders.map(entry => entry.id === orderId
-          ? { ...entry, status, stockRestored: cancelled }
-          : entry),
-      };
-    });
+    save(base => server.request(`${base}/orders/${orderId}/status`, 'PATCH', { status }));
   }
 
-  function addProduct(event) {
+  async function addProduct(event) {
     event.preventDefault();
     const formNode = event.currentTarget;
     const form = new FormData(formNode);
@@ -176,21 +170,32 @@ export function RestaurantWorkspace({ user, token, onLogout }) {
       setNotice('Enter a product name, a price above zero and a whole-number stock quantity.');
       return;
     }
-    commitData(current => ({
-      ...current,
-      products: [...current.products, {
-        id: createRestaurantId(),
-        name,
-        category: String(form.get('category') || 'Other').trim() || 'Other',
-        price,
-        stock,
-        veg: form.get('veg') === 'on',
-        available: true,
-      }],
+    const saved = await save(base => server.request(`${base}/products`, 'POST', {
+      name,
+      category: String(form.get('category') || 'Other').trim() || 'Other',
+      price,
+      stock,
+      vegetarian: form.get('veg') === 'on',
     }));
+    if (!saved) return;
     formNode.reset();
     setNewProductOpen(false);
     setNotice(`${name} added to the menu.`);
+  }
+
+  async function copyDeviceMenu() {
+    const saved = await save(async base => {
+      for (const product of localData.products) {
+        await server.request(`${base}/products`, 'POST', {
+          name: product.name,
+          category: product.category,
+          price: product.price,
+          stock: product.stock,
+          vegetarian: product.veg,
+        });
+      }
+    });
+    if (saved) setNotice('Menu copied to the server.');
   }
 
   function addExpense(event) {
@@ -219,18 +224,16 @@ export function RestaurantWorkspace({ user, token, onLogout }) {
   }
 
   function updateStock(productId, value) {
-    const stock = Number(value);
-    if (!Number.isInteger(stock) || stock < 0) {
+    const quantity = Number(value);
+    if (!Number.isInteger(quantity) || quantity < 0) {
       setNotice('Stock must be a whole number greater than or equal to zero.');
       return;
     }
-    commitData(current => ({
-      ...current,
-      products: current.products.map(product => product.id === productId ? { ...product, stock } : product),
-    }));
+    if (data.products.find(product => product.id === productId)?.stock === quantity) return;
+    save(base => server.request(`${base}/products/${productId}/inventory`, 'PUT', { quantity }));
   }
 
-  function updateSettings(event) {
+  async function updateSettings(event) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
     const tax = Number(form.get('taxRate'));
@@ -246,14 +249,21 @@ export function RestaurantWorkspace({ user, token, onLogout }) {
         address: String(form.get('address') || '').trim(),
         phone: String(form.get('phone') || '').trim(),
         gstin: String(form.get('gstin') || '').trim(),
-        taxRate: tax,
       },
     }));
-    setNotice('Restaurant settings saved.');
+    try {
+      const current = await server.request('settings');
+      const saved = await server.request('settings', 'PUT', { aiEnabled: current.aiEnabled, taxRate: tax });
+      server.setTaxRate(saved.taxRate);
+      setNotice('Restaurant settings saved.');
+    } catch (error) {
+      setNotice(error.message);
+    }
   }
 
   function openPage(page) {
     setActivePage(page);
+    setLastOrder(null);
     setMobileMenuOpen(false);
     setNotice('');
   }
@@ -275,7 +285,7 @@ export function RestaurantWorkspace({ user, token, onLogout }) {
           ))}
         </nav>
         <div className={styles.sidebarFoot}>
-          <span className={styles.deviceStatus}><i /> Saved on this device</span>
+          <span className={styles.deviceStatus}><i /> Menu and orders saved online</span>
           <span className={styles.expiryText}>Access until {new Date(user.expiresAtUtc).toLocaleDateString('en-IN')}</span>
           <button className={styles.logoutButton} onClick={onLogout}>Sign out</button>
           <a href="/">← Back to DevDukaan</a>
@@ -289,6 +299,9 @@ export function RestaurantWorkspace({ user, token, onLogout }) {
           </button>
           <div className={styles.breadcrumb}><span>Workspace</span><b>/</b>{navigation.find(item => item.id === activePage)?.label}</div>
           <div className={styles.topActions}>
+            {server.branches.length > 0 && <select className={styles.statusSelect} value={server.branchId} disabled={busy} aria-label="Branch" onChange={event => { server.selectBranch(event.target.value); setCart([]); setLastOrder(null); }}>
+              {server.branches.map(branch => <option key={branch.id} value={branch.id}>{branch.name}</option>)}
+            </select>}
             <span className={styles.todayLabel}>{new Date().toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' })}</span>
             <button className={styles.profileButton} onClick={() => openPage('settings')} aria-label="Restaurant settings">AR</button>
           </div>
@@ -296,6 +309,8 @@ export function RestaurantWorkspace({ user, token, onLogout }) {
 
         <div className={styles.content}>
           {notice && <div className={styles.notice} role="status">{notice}<button onClick={() => setNotice('')} aria-label="Dismiss message"><X size={16} /></button></div>}
+          {!server.branchId && activePage !== 'branches' && <div className={styles.notice}>Add a branch to start billing.<button onClick={() => openPage('branches')}>Add branch</button></div>}
+          {activePage === 'menu' && server.ready && !data.products.length && localData.products.length > 0 && <div className={styles.notice}>The server menu is empty.<button className={styles.secondaryButton} onClick={copyDeviceMenu} disabled={busy}>Copy the {localData.products.length} items on this device</button></div>}
           {activePage === 'overview' && (
             <Overview
               data={data}
@@ -367,7 +382,7 @@ export function RestaurantWorkspace({ user, token, onLogout }) {
                       {['Cash', 'UPI', 'Card', 'Bank transfer', 'Due'].map(method => <option key={method}>{method}</option>)}
                     </select>
                   </label>
-                  <button className={styles.primaryButton} onClick={placeOrder} disabled={!cart.length}>Place order · {money(cartTotal)}</button>
+                  <button className={styles.primaryButton} onClick={placeOrder} disabled={!cart.length || busy}>Place order · {money(cartTotal)}</button>
                   <p className={styles.localNote}>Demo checkout records the selected payment mode; it does not collect or verify payments.</p>
                 </div>
               </div>
@@ -380,10 +395,7 @@ export function RestaurantWorkspace({ user, token, onLogout }) {
             <Kitchen orders={data.orders.filter(order => ['Pending', 'Preparing'].includes(order.status))} onStatus={changeOrderStatus} />
           )}
           {activePage === 'menu' && (
-            <MenuStock products={data.products} onAdd={() => setNewProductOpen(true)} onStock={updateStock} onToggle={(id, available) => commitData(current => ({
-              ...current,
-              products: current.products.map(product => product.id === id ? { ...product, available } : product),
-            }))} />
+            <MenuStock products={data.products} onAdd={() => setNewProductOpen(true)} onStock={updateStock} onToggle={(id, available) => save(base => server.request(`${base}/products/${id}/availability`, 'PUT', { available }))} />
           )}
           {activePage === 'expenses' && (
             <Expenses expenses={data.expenses} todayExpenses={todayExpenses} onAdd={() => setNewExpenseOpen(true)} />
@@ -396,7 +408,7 @@ export function RestaurantWorkspace({ user, token, onLogout }) {
             }))} />
           )}
         </div>
-        <footer className={styles.appFooter}>Restaurant POS demo · Data is stored locally in this browser</footer>
+        <footer className={styles.appFooter}>Menu and orders are saved online · Expenses stay in this browser</footer>
       </main>
       {(lastOrder || data.orders[0]) && <ReceiptPrint order={lastOrder || data.orders[0]} settings={data.settings} />}
 
@@ -441,7 +453,7 @@ function Overview({ data, todaySales, todayExpenses, lowStock, pendingOrders, on
   const recentOrders = data.orders.slice(0, 5);
   return (
     <>
-      <PageHeading eyebrow={`${new Date().toLocaleDateString('en-IN', { weekday: 'long' }).toUpperCase()}, RESTAURANT OVERVIEW`} title={`Good day, ${data.settings.name}`} description="Here is the latest activity for this device." action={<button className={styles.primaryButton} onClick={() => onNavigate('pos')}><Plus size={17} /> New order</button>} />
+      <PageHeading eyebrow={`${new Date().toLocaleDateString('en-IN', { weekday: 'long' }).toUpperCase()}, RESTAURANT OVERVIEW`} title={`Good day, ${data.settings.name}`} description="Here is the latest activity for this branch." action={<button className={styles.primaryButton} onClick={() => onNavigate('pos')}><Plus size={17} /> New order</button>} />
       <div className={styles.metrics}>
         <Metric icon={CircleDollarSign} label="Today's sales" value={money(todaySales)} tint="orange" />
         <Metric icon={ReceiptText} label="Orders today" value={data.orders.filter(order => order.date === todayKey()).length} tint="blue" />
@@ -450,7 +462,7 @@ function Overview({ data, todaySales, todayExpenses, lowStock, pendingOrders, on
       </div>
       <div className={styles.dashboardGrid}>
         <section className={styles.panel}>
-          <div className={styles.panelHeading}><div><h2>Recent orders</h2><p>Latest bills from this device</p></div><button className={styles.textButton} onClick={() => onNavigate('orders')}>View all →</button></div>
+          <div className={styles.panelHeading}><div><h2>Recent orders</h2><p>Latest bills from this branch</p></div><button className={styles.textButton} onClick={() => onNavigate('orders')}>View all →</button></div>
           {recentOrders.length ? <div className={styles.recentList}>
             {recentOrders.map(order => <div className={styles.recentRow} key={order.id}>
               <span className={styles.orderIcon}><ReceiptText size={17} /></span>
@@ -467,7 +479,7 @@ function Overview({ data, todaySales, todayExpenses, lowStock, pendingOrders, on
           <div className={styles.stockAlert}><span className={styles.alertIcon}><Layers3 size={17} /></span><span><b>{lowStock ? `${lowStock} items need restocking` : 'Stock levels look good'}</b><small>Check menu and inventory</small></span><button onClick={() => onNavigate('menu')} aria-label="Open inventory">→</button></div>
         </section>
       </div>
-      <div className={styles.demoNotice}><BarChart3 size={17} /><span><b>Local demo workspace</b> — sample menu items are preloaded. Orders, expenses and edits stay in this browser only.</span></div>
+      <div className={styles.demoNotice}><BarChart3 size={17} /><span><b>Online workspace</b> — menu, stock and orders are saved per branch. Expenses stay in this browser only.</span></div>
     </>
   );
 }
@@ -500,7 +512,7 @@ function OrderList({ orders, onStatus, lastOrder }) {
             <td>{order.paymentMethod}</td>
             <td><strong>{money(order.total)}</strong></td>
             <td><StatusBadge status={order.status} /></td>
-            <td><select className={styles.statusSelect} value={order.status} disabled={order.status === 'Cancelled'} onChange={event => onStatus(order.id, event.target.value)} aria-label={`Update ${order.number} status`}>{['Pending', 'Preparing', 'Ready', 'Served', 'Cancelled'].map(status => <option key={status}>{status}</option>)}</select></td>
+            <td><select className={styles.statusSelect} value={order.status} disabled={order.status === 'Cancelled'} onChange={event => onStatus(order.id, event.target.value)} aria-label={`Update ${order.number} status`}>{['Pending', 'Preparing', 'Ready', 'Served', 'Cancelled'].map(status => <option key={status} disabled={status !== order.status && !allowedNext[order.status]?.includes(status)}>{status}</option>)}</select></td>
           </tr>)}</tbody>
         </table></div> : <EmptyState icon={ReceiptText} title="No bills have been created" text="Orders you place from POS will appear here." />}
       </section>

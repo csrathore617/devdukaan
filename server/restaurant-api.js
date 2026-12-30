@@ -3,6 +3,7 @@ import { createHmac, timingSafeEqual } from 'node:crypto';
 import process from 'node:process';
 import bcrypt from 'bcryptjs';
 import pg from 'pg';
+import { handleOperations } from './restaurant-operations.js';
 
 const { Pool } = pg;
 const ROLE_CLAIM = 'http://schemas.microsoft.com/ws/2008/06/identity/claims/role';
@@ -331,6 +332,11 @@ async function handleRestaurant(req, res, path) {
   const claims = await requireUser(req, res, false);
   if (!claims) return;
 
+  const operation = await handleOperations({
+    method, path, body: readBody(req), ownerId: claims.id, pool: getPool(), transaction,
+  });
+  if (operation) return send(res, operation.status, operation.data);
+
   if (path === 'branches' && method === 'GET') {
     const result = await getPool().query(
       `SELECT "Id" AS id, "OwnerId" AS "ownerId", "Name" AS name, "Address" AS address,
@@ -408,27 +414,33 @@ async function handleRestaurant(req, res, path) {
   }
   if (path === 'settings' && method === 'GET') {
     const result = await getPool().query(
-      `SELECT "AiEnabled" AS "aiEnabled" FROM "RestaurantSettings" WHERE "OwnerId" = $1`,
+      `SELECT "AiEnabled" AS "aiEnabled", "TaxRate"::float8 AS "taxRate" FROM "RestaurantSettings" WHERE "OwnerId" = $1`,
       [claims.id],
     );
-    return send(res, 200, { aiEnabled: result.rows[0]?.aiEnabled ?? false });
+    return send(res, 200, { aiEnabled: result.rows[0]?.aiEnabled ?? false, taxRate: result.rows[0]?.taxRate ?? 5 });
   }
   if (path === 'settings' && method === 'PUT') {
     const body = readBody(req);
+    const taxRate = body?.taxRate ?? null;
     if (typeof body?.aiEnabled !== 'boolean') return error(res, 400, 'AI enabled status must be a boolean.');
+    if (taxRate !== null && !(typeof taxRate === 'number' && taxRate >= 0 && taxRate <= 100)) {
+      return error(res, 400, 'Tax rate must be between 0 and 100 percent.');
+    }
     return transaction(async client => {
-      await client.query(
-        `INSERT INTO "RestaurantSettings" ("OwnerId", "AiEnabled", "UpdatedAtUtc")
-         VALUES ($1, $2, NOW())
-         ON CONFLICT ("OwnerId") DO UPDATE SET "AiEnabled" = EXCLUDED."AiEnabled", "UpdatedAtUtc" = NOW()`,
-        [claims.id, body.aiEnabled],
+      const saved = await client.query(
+        `INSERT INTO "RestaurantSettings" ("OwnerId", "AiEnabled", "TaxRate", "UpdatedAtUtc")
+         VALUES ($1, $2, COALESCE($3, 5), NOW())
+         ON CONFLICT ("OwnerId") DO UPDATE SET "AiEnabled" = EXCLUDED."AiEnabled",
+           "TaxRate" = COALESCE($3, "RestaurantSettings"."TaxRate"), "UpdatedAtUtc" = NOW()
+         RETURNING "AiEnabled" AS "aiEnabled", "TaxRate"::float8 AS "taxRate"`,
+        [claims.id, body.aiEnabled, taxRate],
       );
       await client.query(
         `INSERT INTO "AuditEntries" ("Id", "OwnerId", "Action", "Details", "CreatedAtUtc")
          VALUES (gen_random_uuid(), $1, 'settings.ai', $2, NOW())`,
-        [claims.id, `aiEnabled=${body.aiEnabled}`],
+        [claims.id, `aiEnabled=${body.aiEnabled}; taxRate=${saved.rows[0].taxRate}`],
       );
-      return send(res, 200, { aiEnabled: body.aiEnabled });
+      return send(res, 200, saved.rows[0]);
     });
   }
   if (path === 'audit' && method === 'GET') {
