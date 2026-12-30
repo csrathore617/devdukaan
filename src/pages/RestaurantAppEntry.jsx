@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ArrowDownToLine, ArrowLeft, ArrowRight, ChefHat, CircleCheck, LockKeyhole, ShieldCheck, Utensils } from 'lucide-react';
+import { ArrowDownToLine, ArrowLeft, ArrowRight, ChefHat, CircleCheck, LockKeyhole, ShieldCheck, } from 'lucide-react';
 import { clearRestaurantSession, readRestaurantSession, restaurantApiRequest, writeRestaurantSession } from '../services/restaurantApi';
 import { RestaurantWorkspace } from './RestaurantApp';
 import RestaurantAdminPanel from './RestaurantAdminPanel';
@@ -129,9 +129,9 @@ export default function RestaurantAppEntry({ path }) {
     <main className={styles.authPage}>
       <section className={styles.authCard}>
         <aside className={styles.brandPanel}>
-          <a className={styles.productBrand} href="/restaurant" aria-label="Apna Restaurant login">
-            <span><Utensils size={21} /></span>
-            <b>Apna<span>Restaurant</span></b>
+          <a className={styles.productBrand} href="/restaurant" aria-label="BillBites login">
+            <img src="/billbites-logo.svg" alt="" width="42" height="42" />
+            <b>BillBites<span>RESTAURANT POS</span></b>
           </a>
           <div className={styles.brandCopy}>
             <span className={styles.kicker}><ChefHat size={15} /> RESTAURANT OPERATIONS</span>
@@ -150,7 +150,7 @@ export default function RestaurantAppEntry({ path }) {
         <section className={styles.formPanel}>
           <a className={styles.backLink} href="/website"><ArrowLeft size={15} /> DevDukaan website</a>
           <div className={styles.formContent}>
-            <div className={styles.mobileBrand}><span><Utensils size={18} /></span> Apna Restaurant</div>
+            <div className={styles.mobileBrand}><img src="/billbites-logo.svg" alt="" width="32" height="32" /> BillBites</div>
             <span className={styles.formKicker}>{isAdmin ? 'ADMIN CONSOLE' : 'RESTAURANT WORKSPACE'}</span>
             <h2>{isAdmin ? 'Administrator sign in' : isSignup ? 'Create your workspace' : 'Welcome back'}</h2>
             <p className={styles.formIntro}>
@@ -190,7 +190,7 @@ export default function RestaurantAppEntry({ path }) {
 
             {!isAdmin && (
               <div className={styles.switchMode}>
-                {isSignup ? 'Already have a workspace?' : 'New to Apna Restaurant?'}
+                {isSignup ? 'Already have a workspace?' : 'New to BillBites?'}
                 <button onClick={() => { setSessionError(''); setMode(isSignup ? 'login' : 'signup'); }}>
                   {isSignup ? 'Sign in' : 'Create account'}
                 </button>

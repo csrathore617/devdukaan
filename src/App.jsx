@@ -54,7 +54,7 @@ const PAGE_METADATA = {
     description: 'CareerPilot for Android is not published yet. Download information will be shared here when an APK is available.',
   },
   '/restaurant': {
-    title: 'Restaurant POS & Management | DevDukaan',
+    title: 'BillBites | Restaurant POS by DevDukaan',
     description: 'A mobile-friendly restaurant POS demo for billing, kitchen orders, menu and inventory management.',
   },
 };
@@ -71,6 +71,11 @@ export default function App() {
   useEffect(() => {
     const canonicalUrl = `https://www.devdukaan.in${metadataPath === '/' ? '/' : metadataPath}`;
     document.title = pageMetadata.title;
+    const icon = document.querySelector('link[rel="icon"]');
+    if (icon && metadataPath === '/restaurant') {
+      icon.type = 'image/svg+xml';
+      icon.href = '/billbites-logo.svg';
+    }
     document.querySelector('meta[name="description"]')?.setAttribute('content', pageMetadata.description);
     const robots = metadataPath === '/restaurant' || metadataPath === '/careerpilot/login' || metadataPath === '/careerpilot/signup' || metadataPath === '/careerpilot/app'
       ? 'noindex, nofollow'
