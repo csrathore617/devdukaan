@@ -6,7 +6,7 @@ on:
     branches: [login-design]
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -32,3 +32,12 @@ jobs:
         with:
           name: BillBites-apk
           path: android/app/build/outputs/apk/debug/app-debug.apk
+      # Replace the APK that the website's download link serves.
+      - name: Save the APK to public/downloads
+        run: |
+          cp android/app/build/outputs/apk/debug/app-debug.apk public/downloads/ApnaRestaurant.apk
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add public/downloads/ApnaRestaurant.apk
+          git diff --cached --quiet || git commit -m "Update the Android APK"
+          git push
