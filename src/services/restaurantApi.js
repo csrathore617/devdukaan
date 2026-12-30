@@ -35,7 +35,7 @@ export async function restaurantApiRequest(path, { token, ...options } = {}) {
     });
   } catch (error) {
     if (error.name === 'AbortError') throw error;
-    throw new Error('Restaurant API se connection nahi ho pa raha. Backend start karne ke liye `npm run dev:api` chalayein.', { cause: error });
+    throw new Error('Server se connection nahi ho pa raha. Internet check karke dobara try karein.', { cause: error });
   }
 
   if (response.status === 204) return null;

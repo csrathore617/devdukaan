@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Award, BarChart3, Brain, ChefHat, CircleDollarSign, ClipboardList, CreditCard, Grid2X2,
   HeartHandshake, IndianRupee, Layers3, Newspaper, Recycle, ShieldAlert, Store, Menu, Plus, Printer, ReceiptText, Settings2,
-  ShoppingBag, Soup, Utensils, Wallet, X, Calculator } from 'lucide-react';
+  ShoppingBag, Soup, Wallet, X, Calculator } from 'lucide-react';
 import { createRestaurantId, initialRestaurantState, loadRestaurantState, saveRestaurantState } from '../services/restaurantStore';
 import { restaurantApiRequest } from '../services/restaurantApi';
 import RestaurantBranches from './RestaurantBranches';
@@ -313,7 +313,7 @@ export function RestaurantWorkspace({ user, token, onLogout }) {
       ...current,
       settings: {
         ...current.settings,
-        name: String(form.get('name') || '').trim() || 'Apna Restaurant',
+        name: String(form.get('name') || '').trim() || 'BillBites',
         address: String(form.get('address') || '').trim(),
         phone: String(form.get('phone') || '').trim(),
         gstin: String(form.get('gstin') || '').trim(),
@@ -339,8 +339,8 @@ export function RestaurantWorkspace({ user, token, onLogout }) {
   return (
     <div className={`${styles.app} ${data.settings.darkMode ? styles.dark : ''}`}>
       <aside className={`${styles.sidebar} ${mobileMenuOpen ? styles.sidebarOpen : ''}`}>
-        <a className={styles.brand} href="/" aria-label="DevDukaan home">
-          <span className={styles.brandIcon}><Utensils size={18} /></span>
+        <a className={styles.brand} href={window.Capacitor?.isNativePlatform?.() ? undefined : '/'}>
+          <img src="/billbites-logo.svg" alt="" width="38" height="38" />
           <span>{data.settings.name}<small>RESTAURANT POS</small></span>
         </a>
         <div className={styles.navCaption}>WORKSPACE</div>
@@ -364,7 +364,7 @@ export function RestaurantWorkspace({ user, token, onLogout }) {
           <span className={styles.deviceStatus}><i /> Menu and orders saved online</span>
           <span className={styles.expiryText}>Access until {new Date(user.expiresAtUtc).toLocaleDateString('en-IN')}</span>
           <button className={styles.logoutButton} onClick={onLogout}>Sign out</button>
-          <a href="/">← Back to DevDukaan</a>
+          {!window.Capacitor?.isNativePlatform?.() && <a href="/">← Back to DevDukaan</a>}
         </div>
       </aside>
 

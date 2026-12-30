@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <string name="app_name">Apna Restaurant</string>
-    <string name="title_activity_main">Apna Restaurant</string>
+    <string name="app_name">BillBites</string>
+    <string name="title_activity_main">BillBites</string>
     <string name="package_name">com.devdukaan.restaurant</string>
     <string name="custom_url_scheme">com.devdukaan.restaurant</string>
 </resources>

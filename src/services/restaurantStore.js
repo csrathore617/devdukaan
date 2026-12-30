@@ -2,7 +2,7 @@ const STORAGE_KEY = 'devdukaan.restaurant.v1';
 
 export const initialRestaurantState = {
   settings: {
-    name: 'Apna Restaurant',
+    name: 'BillBites',
     address: '',
     phone: '',
     gstin: '',
@@ -36,6 +36,7 @@ export function loadRestaurantState(userId) {
         canPersist: false,
       };
     }
+    if (parsed.settings.name === 'Apna Restaurant') parsed.settings.name = 'BillBites';
     return { state: parsed, warning: '', canPersist: true };
   } catch (error) {
     if (error instanceof SyntaxError) {
