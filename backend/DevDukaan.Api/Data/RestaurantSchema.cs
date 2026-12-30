@@ -96,6 +96,30 @@ public static class RestaurantSchema
                 CONSTRAINT "FK_RestaurantOrderItems_RestaurantProducts_ProductId"
                     FOREIGN KEY ("ProductId") REFERENCES "RestaurantProducts" ("Id") ON DELETE RESTRICT
             );
+            CREATE TABLE IF NOT EXISTS "RestaurantIngredients" (
+                "Id" TEXT PRIMARY KEY,
+                "OwnerId" TEXT NOT NULL,
+                "Name" TEXT NOT NULL,
+                "Unit" TEXT NOT NULL,
+                "CostPerUnit" TEXT NOT NULL ,
+                "UpdatedAtUtc" TEXT NOT NULL
+            );
+            CREATE UNIQUE INDEX IF NOT EXISTS "IX_RestaurantIngredients_OwnerId_Name"
+                ON "RestaurantIngredients" ("OwnerId", "Name");
+            CREATE TABLE IF NOT EXISTS "RestaurantRecipeItems" (
+                "Id" TEXT PRIMARY KEY,
+                "OwnerId" TEXT NOT NULL,
+                "ProductId" TEXT NOT NULL REFERENCES "RestaurantProducts" ("Id") ON DELETE CASCADE,
+                "IngredientId" TEXT NOT NULL REFERENCES "RestaurantIngredients" ("Id") ON DELETE RESTRICT,
+                "Quantity" TEXT NOT NULL
+            );
+            CREATE UNIQUE INDEX IF NOT EXISTS "IX_RestaurantRecipeItems_ProductId_IngredientId"
+                ON "RestaurantRecipeItems" ("ProductId", "IngredientId");
+            CREATE TABLE IF NOT EXISTS "RestaurantProductCosts" (
+                "ProductId" TEXT PRIMARY KEY REFERENCES "RestaurantProducts" ("Id") ON DELETE CASCADE,
+                "OwnerId" TEXT NOT NULL,
+                "PackagingCost" TEXT NOT NULL
+            );
             """);
 
         var connection = db.Database.GetDbConnection();

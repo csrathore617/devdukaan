@@ -2,10 +2,10 @@ import { useMemo, useRef, useState } from 'react';
 import {
   BarChart3, ChefHat, CircleDollarSign, ClipboardList, CreditCard, Grid2X2,
   IndianRupee, Layers3, Store, Menu, Plus, Printer, ReceiptText, Settings2,
-  ShoppingBag, Soup, Utensils, Wallet, X,
-} from 'lucide-react';
+  ShoppingBag, Soup, Utensils, Wallet, X, Calculator } from 'lucide-react';
 import { createRestaurantId, initialRestaurantState, loadRestaurantState, saveRestaurantState } from '../services/restaurantStore';
 import RestaurantBranches from './RestaurantBranches';
+import RestaurantCosting from './RestaurantCosting';
 import { useBranchData } from './useBranchData';
 import styles from './RestaurantApp.module.css';
 
@@ -15,6 +15,7 @@ const navigation = [
   { id: 'orders', label: 'Orders', icon: ClipboardList },
   { id: 'kitchen', label: 'Kitchen', icon: ChefHat },
   { id: 'menu', label: 'Menu & Stock', icon: Soup },
+  { id: 'costing', label: 'Costing', icon: Calculator },
   { id: 'expenses', label: 'Expenses', icon: Wallet },
   { id: 'branches', label: 'Branches', icon: Store },
   { id: 'settings', label: 'Settings', icon: Settings2 },
@@ -309,7 +310,7 @@ export function RestaurantWorkspace({ user, token, onLogout }) {
 
         <div className={styles.content}>
           {notice && <div className={styles.notice} role="status">{notice}<button onClick={() => setNotice('')} aria-label="Dismiss message"><X size={16} /></button></div>}
-          {!server.branchId && activePage !== 'branches' && <div className={styles.notice}>Add a branch to start billing.<button onClick={() => openPage('branches')}>Add branch</button></div>}
+          {!server.branchId && !['branches', 'costing'].includes(activePage) && <div className={styles.notice}>Add a branch to start billing.<button onClick={() => openPage('branches')}>Add branch</button></div>}
           {activePage === 'menu' && server.ready && !data.products.length && localData.products.length > 0 && <div className={styles.notice}>The server menu is empty.<button className={styles.secondaryButton} onClick={copyDeviceMenu} disabled={busy}>Copy the {localData.products.length} items on this device</button></div>}
           {activePage === 'overview' && (
             <Overview
@@ -401,6 +402,7 @@ export function RestaurantWorkspace({ user, token, onLogout }) {
             <Expenses expenses={data.expenses} todayExpenses={todayExpenses} onAdd={() => setNewExpenseOpen(true)} />
           )}
           {activePage === 'branches' && <RestaurantBranches token={token} />}
+          {activePage === 'costing' && <RestaurantCosting token={token} />}
           {activePage === 'settings' && (
             <Settings data={data} onSave={updateSettings} onTheme={() => commitData(current => ({
               ...current,

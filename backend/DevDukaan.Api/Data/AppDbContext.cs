@@ -14,6 +14,9 @@ public class AppDbContext : DbContext
     public DbSet<Branch> Branches => Set<Branch>();
     public DbSet<AuditEntry> AuditEntries => Set<AuditEntry>();
     public DbSet<RestaurantSettings> RestaurantSettings => Set<RestaurantSettings>();
+    public DbSet<RestaurantIngredient> RestaurantIngredients => Set<RestaurantIngredient>();
+    public DbSet<RestaurantRecipeItem> RestaurantRecipeItems => Set<RestaurantRecipeItem>();
+    public DbSet<RestaurantProductCost> RestaurantProductCosts => Set<RestaurantProductCost>();
     public DbSet<RestaurantProduct> RestaurantProducts => Set<RestaurantProduct>();
     public DbSet<RestaurantInventoryItem> RestaurantInventoryItems => Set<RestaurantInventoryItem>();
     public DbSet<RestaurantOrder> RestaurantOrders => Set<RestaurantOrder>();
@@ -118,6 +121,21 @@ public class AppDbContext : DbContext
             .WithMany()
             .HasForeignKey(x => x.ProductId)
             .OnDelete(DeleteBehavior.Restrict);
+
+        modelBuilder.Entity<RestaurantIngredient>().HasIndex(x => new { x.OwnerId, x.Name }).IsUnique();
+        modelBuilder.Entity<RestaurantIngredient>().Property(x => x.Name).HasMaxLength(120);
+        modelBuilder.Entity<RestaurantIngredient>().Property(x => x.Unit).HasMaxLength(10);
+        modelBuilder.Entity<RestaurantIngredient>().Property(x => x.CostPerUnit).HasPrecision(12, 4);
+        modelBuilder.Entity<RestaurantRecipeItem>().HasIndex(x => new { x.ProductId, x.IngredientId }).IsUnique();
+        modelBuilder.Entity<RestaurantRecipeItem>().Property(x => x.Quantity).HasPrecision(12, 4);
+        modelBuilder.Entity<RestaurantRecipeItem>()
+            .HasOne<RestaurantProduct>().WithMany().HasForeignKey(x => x.ProductId).OnDelete(DeleteBehavior.Cascade);
+        modelBuilder.Entity<RestaurantRecipeItem>()
+            .HasOne<RestaurantIngredient>().WithMany().HasForeignKey(x => x.IngredientId).OnDelete(DeleteBehavior.Restrict);
+        modelBuilder.Entity<RestaurantProductCost>().HasKey(x => x.ProductId);
+        modelBuilder.Entity<RestaurantProductCost>().Property(x => x.PackagingCost).HasPrecision(12, 2);
+        modelBuilder.Entity<RestaurantProductCost>()
+            .HasOne<RestaurantProduct>().WithOne().HasForeignKey<RestaurantProductCost>(x => x.ProductId).OnDelete(DeleteBehavior.Cascade);
 
         base.OnModelCreating(modelBuilder);
     }

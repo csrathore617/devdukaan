@@ -1,5 +1,5 @@
 // Products, branch inventory and orders. Mirrors RestaurantOperationsController.cs.
-const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const ORDER_TYPES = ['Dine In', 'Takeaway', 'Home Delivery', 'Online Order'];
 const PAYMENT_METHODS = ['Cash', 'UPI', 'Card', 'Bank transfer', 'Due'];
 const NEXT_STATUS = {
@@ -8,15 +8,15 @@ const NEXT_STATUS = {
   Ready: ['Served', 'Cancelled'],
 };
 
-class ApiError extends Error {
+export class ApiError extends Error {
   constructor(status, message) {
     super(message);
     this.status = status;
   }
 }
 
-const fail = (status, message) => { throw new ApiError(status, message); };
-const text = value => (typeof value === 'string' ? value.trim() : '');
+export const fail = (status, message) => { throw new ApiError(status, message); };
+export const text = value => (typeof value === 'string' ? value.trim() : '');
 const wholeNumber = (value, min, max) => Number.isInteger(value) && value >= min && value <= max;
 
 function productInput(body) {
@@ -30,7 +30,7 @@ function productInput(body) {
   return { name, category, price: Math.round(price * 100) / 100, vegetarian: body.vegetarian };
 }
 
-async function audit(db, ownerId, branchId, action, details) {
+export async function audit(db, ownerId, branchId, action, details) {
   await db.query(
     `INSERT INTO "AuditEntries" ("Id", "OwnerId", "BranchId", "Action", "Details", "CreatedAtUtc")
      VALUES (gen_random_uuid(), $1, $2, $3, $4, NOW())`,

@@ -3,6 +3,7 @@ import { createHmac, timingSafeEqual } from 'node:crypto';
 import process from 'node:process';
 import bcrypt from 'bcryptjs';
 import pg from 'pg';
+import { handleCosting } from './restaurant-costing.js';
 import { handleOperations } from './restaurant-operations.js';
 
 const { Pool } = pg;
@@ -332,9 +333,8 @@ async function handleRestaurant(req, res, path) {
   const claims = await requireUser(req, res, false);
   if (!claims) return;
 
-  const operation = await handleOperations({
-    method, path, body: readBody(req), ownerId: claims.id, pool: getPool(), transaction,
-  });
+  const context = { method, path, body: readBody(req), ownerId: claims.id, pool: getPool(), transaction };
+  const operation = await handleOperations(context) || await handleCosting(context);
   if (operation) return send(res, operation.status, operation.data);
 
   if (path === 'branches' && method === 'GET') {
