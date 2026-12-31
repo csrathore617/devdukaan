@@ -50,18 +50,18 @@ export default function QrMenu({ path }) {
     }
   }
 
-  if (!menu) return <main className={styles.page}><p className={styles.message}>{error || 'Menu load ho raha hai…'}</p></main>;
+  if (!menu) return <main className={styles.page}><p className={styles.message}>{error || 'Loading menu…'}</p></main>;
 
   if (placed) {
     return (
       <main className={styles.page}>
         <section className={styles.done}>
-          <h1>Order bhej diya gaya ✓</h1>
+          <h1>Order placed ✓</h1>
           <p>Order number <b>{placed.number}</b></p>
           {placed.table && <p>Table {placed.table}</p>}
-          <p>Total <b>{money(placed.total)}</b> — payment counter par karein.</p>
-          {placed.minutes && <p>Lagbhag {placed.minutes} minute lagenge.</p>}
-          <button className={styles.primary} onClick={() => setPlaced(null)}>Aur order karein</button>
+          <p>Total <b>{money(placed.total)}</b> — please pay at the counter.</p>
+          {placed.minutes && <p>Ready in about {placed.minutes} minutes.</p>}
+          <button className={styles.primary} onClick={() => setPlaced(null)}>Order more</button>
         </section>
       </main>
     );
@@ -73,7 +73,7 @@ export default function QrMenu({ path }) {
         <h1>{menu.restaurant}</h1>
         <p>{menu.branch}</p>
       </header>
-      {!menu.items.length && <p className={styles.message}>Menu abhi khali hai.</p>}
+      {!menu.items.length && <p className={styles.message}>The menu is empty right now.</p>}
       {categories.map(category => (
         <section key={category} className={styles.group}>
           <h2>{category}</h2>
@@ -97,10 +97,10 @@ export default function QrMenu({ path }) {
         <form className={styles.checkout} onSubmit={placeOrder}>
           <div className={styles.fields}>
             <input value={table} onChange={event => setTable(event.target.value)} placeholder="Table number" maxLength="40" aria-label="Table number" />
-            <input value={guestName} onChange={event => setGuestName(event.target.value)} placeholder="Aapka naam" maxLength="60" aria-label="Your name" />
+            <input value={guestName} onChange={event => setGuestName(event.target.value)} placeholder="Your name" maxLength="60" aria-label="Your name" />
           </div>
           <div className={styles.totals}><span>{count} items · tax {money(tax)}</span><b>{money(subtotal + tax)}</b></div>
-          <button className={styles.primary} disabled={sending}>{sending ? 'Bhej rahe hain…' : 'Order karein'}</button>
+          <button className={styles.primary} disabled={sending}>{sending ? 'Sending…' : 'Place order'}</button>
         </form>
       )}
     </main>

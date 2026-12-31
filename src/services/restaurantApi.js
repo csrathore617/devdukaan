@@ -35,14 +35,14 @@ export async function restaurantApiRequest(path, { token, ...options } = {}) {
     });
   } catch (error) {
     if (error.name === 'AbortError') throw error;
-    throw new Error('Server se connection nahi ho pa raha. Internet check karke dobara try karein.', { cause: error });
+    throw new Error('Could not reach the server. Check your internet connection and try again.', { cause: error });
   }
 
   if (response.status === 204) return null;
 
   const body = await response.json().catch(() => null);
   if (!response.ok) {
-    const error = new Error(body?.message || body?.detail || 'Request complete nahi ho saki.');
+    const error = new Error(body?.message || body?.detail || 'The request could not be completed.');
     error.status = response.status;
     throw error;
   }

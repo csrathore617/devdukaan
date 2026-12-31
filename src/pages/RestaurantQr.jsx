@@ -51,22 +51,22 @@ export default function RestaurantQr({ server, restaurantName, onError }) {
 
   return (
     <>
-      <div className={styles.pageHeading}><div><span className={styles.eyebrow}>TABLE ORDERING</span><h1>QR Menu</h1><p>Customer scan karke menu dekhta hai aur order karta hai.</p></div></div>
-      {!ready ? <p className={styles.helperText}>{branchId ? 'QR code ban raha hai…' : 'Pehle ek branch jodein.'}</p> : (
+      <div className={styles.pageHeading}><div><span className={styles.eyebrow}>TABLE ORDERING</span><h1>QR Menu</h1><p>Guests scan the code to see the menu and order.</p></div></div>
+      {!ready ? <p className={styles.helperText}>{branchId ? 'Creating the QR code…' : 'Add a branch first.'}</p> : (
         <section className={`${styles.panel} ${styles.qrPanel}`}>
-          <label className={styles.checkLabel}><input type="checkbox" checked={link.enabled} onChange={event => update({ enabled: event.target.checked })} /> QR ordering chalu</label>
-          <label className={styles.qrField}>Table number (khali chhodein to takeaway)
+          <label className={styles.checkLabel}><input type="checkbox" checked={link.enabled} onChange={event => update({ enabled: event.target.checked })} /> QR ordering is on</label>
+          <label className={styles.qrField}>Table number (leave empty for takeaway)
             <input value={table} onChange={event => setTable(event.target.value)} maxLength="40" inputMode="numeric" />
           </label>
           {link.enabled ? <>
             {image && <img className={styles.qrImage} src={image} alt="Menu QR code" />}
             <strong>{caption}</strong>
             <a className={styles.qrLink} href={url} target="_blank" rel="noreferrer">{url}</a>
-          </> : <p className={styles.helperText}>QR ordering band hai. Purane QR code abhi kaam nahi karenge.</p>}
+          </> : <p className={styles.helperText}>QR ordering is off. Printed QR codes will not work until you turn it on.</p>}
           <div className={styles.qrActions}>
-            <button className={styles.primaryButton} disabled={!link.enabled || !image} onClick={() => printPage(`<div style="text-align:center;font-family:sans-serif"><h2>${escapeHtml(caption)}</h2><img src="${image}" style="width:80%;max-width:360px"><p>Scan karke order karein</p></div>`).catch(error => onError(error.message))}><Printer size={16} /> Print QR</button>
-            <button className={styles.secondaryButton} disabled={!link.enabled} onClick={() => navigator.clipboard.writeText(url).then(() => onError('Menu link copied.')).catch(() => onError('Copy nahi ho paya.'))}><Copy size={16} /> Copy link</button>
-            <button className={styles.secondaryButton} onClick={() => { if (window.confirm('Naya link banane par purane printed QR band ho jayenge. Banayein?')) update({ regenerate: true }); }}><RefreshCw size={16} /> New link</button>
+            <button className={styles.primaryButton} disabled={!link.enabled || !image} onClick={() => printPage(`<div style="text-align:center;font-family:sans-serif"><h2>${escapeHtml(caption)}</h2><img src="${image}" style="width:80%;max-width:360px"><p>Scan to order</p></div>`).catch(error => onError(error.message))}><Printer size={16} /> Print QR</button>
+            <button className={styles.secondaryButton} disabled={!link.enabled} onClick={() => navigator.clipboard.writeText(url).then(() => onError('Menu link copied.')).catch(() => onError('Could not copy the link.'))}><Copy size={16} /> Copy link</button>
+            <button className={styles.secondaryButton} onClick={() => { if (window.confirm('A new link stops all printed QR codes from working. Create it?')) update({ regenerate: true }); }}><RefreshCw size={16} /> New link</button>
           </div>
         </section>
       )}

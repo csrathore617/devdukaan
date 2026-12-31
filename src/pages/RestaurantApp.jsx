@@ -684,7 +684,7 @@ function Overview({ data, todaySales, todayExpenses, lowStock, pendingOrders, on
           <div className={styles.stockAlert}><span className={styles.alertIcon}><Layers3 size={17} /></span><span><b>{lowStock ? `${lowStock} items need restocking` : 'Stock levels look good'}</b><small>Check menu and inventory</small></span><button onClick={() => onNavigate('menu')} aria-label="Open inventory">→</button></div>
         </section>
       </div>
-      <div className={styles.demoNotice}><BarChart3 size={17} /><span><b>Restaurant Brain AI ready</b> — Open <button className={styles.textButton} onClick={() => onNavigate('brain')}>Control Center</button> for Hindi/English business assistant, Live Profit Guardian, Food Rescue, Taste Consistency, Customer Taste DNA, ETA Promise Engine &amp; Daily Briefings.</span></div>
+      <div className={styles.demoNotice}><BarChart3 size={17} /><span><b>Restaurant Brain AI ready</b> — Open <button className={styles.textButton} onClick={() => onNavigate('brain')}>Control Center</button> for business assistant, Live Profit Guardian, Food Rescue, Taste Consistency, Customer Taste DNA, ETA Promise Engine &amp; Daily Briefings.</span></div>
     </>
   );
 }

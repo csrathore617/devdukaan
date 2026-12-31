@@ -57,7 +57,7 @@ public class BillPrinterPlugin extends Plugin {
         }
         BluetoothAdapter bluetooth = adapter();
         if (bluetooth == null || !bluetooth.isEnabled()) {
-            call.reject("Bluetooth band hai. Bluetooth on karke dobara try karein.");
+            call.reject("Bluetooth is off. Turn it on and try again.");
             return;
         }
         try {
@@ -72,14 +72,14 @@ public class BillPrinterPlugin extends Plugin {
             result.put("printers", printers);
             call.resolve(result);
         } catch (SecurityException error) {
-            call.reject("Bluetooth ki permission nahi mili.");
+            call.reject("Bluetooth permission was not given.");
         }
     }
 
     @PermissionCallback
     private void permissionResult(PluginCall call) {
         if (needsPermission()) {
-            call.reject("Bluetooth ki permission dein (Nearby devices), tab printer dikhega.");
+            call.reject("Allow the Nearby devices permission to see your printer.");
         } else {
             listPrinters(call);
         }
@@ -91,7 +91,7 @@ public class BillPrinterPlugin extends Plugin {
         String data = call.getString("data");
         BluetoothAdapter bluetooth = adapter();
         if (address == null || data == null || bluetooth == null || !bluetooth.isEnabled() || needsPermission()) {
-            call.reject("Printer se connect nahi ho paya. Bluetooth check karein.");
+            call.reject("Could not connect to the printer. Check Bluetooth.");
             return;
         }
         new Thread(() -> {
@@ -108,7 +108,7 @@ public class BillPrinterPlugin extends Plugin {
                 Thread.sleep(600);
                 call.resolve();
             } catch (Exception error) {
-                call.reject("Printer se print nahi hua. Printer on aur paas me hai ya nahi, check karein.");
+                call.reject("Printing failed. Check that the printer is on and nearby.");
             }
         }).start();
     }
@@ -118,7 +118,7 @@ public class BillPrinterPlugin extends Plugin {
         String html = call.getString("html");
         String name = call.getString("name", "BillBites");
         if (html == null) {
-            call.reject("Print karne ke liye kuch nahi hai.");
+            call.reject("There is nothing to print.");
             return;
         }
         getActivity().runOnUiThread(() -> {

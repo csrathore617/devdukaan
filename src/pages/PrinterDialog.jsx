@@ -46,8 +46,8 @@ export default function PrinterDialog({ order, settings, onDone }) {
           <option value={80}>80 mm</option>
         </select>
       </label>
-      {!printers && <p>Printer dhoondh rahe hain…</p>}
-      {printers?.length === 0 && <p>Koi Bluetooth printer nahi mila. Phone ki Bluetooth settings me printer ko pair karein, phir dobara kholein.</p>}
+      {!printers && <p>Looking for printers…</p>}
+      {printers?.length === 0 && <p>No Bluetooth printer found. Pair the printer in your phone’s Bluetooth settings, then open this again.</p>}
       {printers?.map(printer => (
         <button key={printer.address} type="button" className={printer.address === choice.address ? styles.primaryButton : styles.secondaryButton} disabled={busy} onClick={() => printThermal(printer.address)}>
           {printer.name}
