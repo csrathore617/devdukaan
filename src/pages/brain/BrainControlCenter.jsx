@@ -7,12 +7,12 @@ import b from './Brain.module.css';
 const money = v => v === null || v === undefined ? '—' : new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(v);
 
 const SAMPLE_QUESTIONS = [
-  'Aaj kis branch ka profit sabse zyada hai?',
-  'Kal kitna stock purchase karna chahiye?',
-  'Kaunse products ka margin kam ho raha hai?',
-  'Pichhle mahine ke comparison mein sales kyu kam hui?',
-  'Kaunsi branch mein food wastage zyada hai?',
-  'Mere business ke liye aaj ke top 5 improvement suggestions kya hain?',
+  'Which branch has the highest profit today?',
+  'How much stock should I buy tomorrow?',
+  'Which products have a low margin?',
+  'Why are sales lower than last month?',
+  'Which branch has the most food wastage?',
+  'What are the top 5 improvements for my business today?',
 ];
 
 export default function BrainControlCenter({ token, onNavigate }) {
@@ -135,7 +135,7 @@ export default function BrainControlCenter({ token, onNavigate }) {
 
       {!data?.aiEnabled && (
         <div className={b.disclaimer}>
-          <strong>Restaurant Brain AI is currently disabled.</strong> You can inspect dashboards and configure rules at any time. Enable AI above to activate natural-language Hindi/English Q&amp;A, insight scanning, and automation runs.
+          <strong>Restaurant Brain AI is currently disabled.</strong> You can inspect dashboards and configure rules at any time. Enable AI above to activate natural-language Q&amp;A, insight scanning, and automation runs.
         </div>
       )}
 
@@ -150,7 +150,6 @@ export default function BrainControlCenter({ token, onNavigate }) {
               <label className={b.field}>Max auto compensation (₹)<input type="number" min="0" step="10" value={settingsDraft.maxAutoCompensation} onChange={e => setSettingsDraft({ ...settingsDraft, maxAutoCompensation: e.target.value })} /></label>
               <label className={b.field}>Kitchen station capacity<input type="number" min="1" max="50" value={settingsDraft.kitchenStationCapacity} onChange={e => setSettingsDraft({ ...settingsDraft, kitchenStationCapacity: e.target.value })} /></label>
               <label className={b.field}>Active kitchen staff<input type="number" min="1" max="100" value={settingsDraft.activeKitchenStaff} onChange={e => setSettingsDraft({ ...settingsDraft, activeKitchenStaff: e.target.value })} /></label>
-              <label className={b.field}>Briefing language<select value={settingsDraft.briefingLanguage} onChange={e => setSettingsDraft({ ...settingsDraft, briefingLanguage: e.target.value })}><option value="both">Hindi + English</option><option value="hi">Hindi</option><option value="en">English</option></select></label>
               <label className={b.field}>Briefing hour (0-23)<input type="number" min="0" max="23" value={settingsDraft.briefingHour} onChange={e => setSettingsDraft({ ...settingsDraft, briefingHour: e.target.value })} /></label>
             </div>
             <label className={styles.checkLabel}><input type="checkbox" checked={settingsDraft.dataSharingConsent} onChange={e => setSettingsDraft({ ...settingsDraft, dataSharingConsent: e.target.checked })} /> Opt in to anonymized shared intelligence training (OFF by default — private restaurant data is never shared without consent).</label>
@@ -177,12 +176,12 @@ export default function BrainControlCenter({ token, onNavigate }) {
         {/* FEATURE 1: RESTAURANT BRAIN NLQ */}
         <section className={b.card}>
           <div className={b.cardHeader}>
-            <div><h2><Brain size={15} /> Ask Restaurant Brain (Hindi &amp; English)</h2><p>Answers strictly from your authorized database with explainable math, confidence, and zero fabricated numbers.</p></div>
+            <div><h2><Brain size={15} /> Ask Restaurant Brain</h2><p>Answers strictly from your authorized database with explainable math, confidence, and zero fabricated numbers.</p></div>
             <span className={`${b.badge} ${b.badgeInfo}`}><ShieldCheck size={12} /> Explainable SQL</span>
           </div>
           <div className={b.cardBody}>
             <form className={b.askForm} onSubmit={e => { e.preventDefault(); askBrain(); }}>
-              <input className={b.askInput} placeholder="Ask in Hindi or English… e.g. Aaj kis branch ka profit sabse zyada hai?" value={question} onChange={e => setQuestion(e.target.value)} />
+              <input className={b.askInput} placeholder="Ask a question, e.g. Which branch has the highest profit?" value={question} onChange={e => setQuestion(e.target.value)} />
               <button className={`${b.inlineBtn} ${b.inlineBtnPrimary}`} type="submit" disabled={busy || !data.aiEnabled}><Send size={13} /> Ask</button>
             </form>
             <div className={b.chipRow}>

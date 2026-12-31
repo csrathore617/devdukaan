@@ -25,12 +25,12 @@ export default function BrainBriefingAndAutomation({ token }) {
 
   useEffect(() => { Promise.resolve().then(load); }, [load]);
 
-  async function generateBriefing(language) {
+  async function generateBriefing() {
     setBusy(true);
     setError('');
     try {
       const saved = await restaurantApiRequest('/api/restaurant/brain/briefing/generate', {
-        method: 'POST', token, body: JSON.stringify({ language }),
+        method: 'POST', token, body: JSON.stringify({ language: 'en' }),
       });
       setBriefings(cur => [saved, ...cur.filter(x => x.id !== saved.id)]);
     } catch (err) { setError(err.message); }
@@ -98,7 +98,7 @@ export default function BrainBriefingAndAutomation({ token }) {
         <div className={b.heroTitle}>
           <span className={styles.eyebrow}>REPORTS &amp; WORKFLOWS</span>
           <h1>AI Daily Briefing &amp; Automation Engine</h1>
-          <p>Bilingual Hindi/English daily business digests and configurable IF/THEN workflows with execution history &amp; rollback.</p>
+          <p>Daily business summaries and configurable IF/THEN workflows with execution history &amp; rollback.</p>
         </div>
         <div className={b.tabs}>
           <button className={`${b.tab} ${tab === 'briefing' ? b.tabActive : ''}`} onClick={() => setTab('briefing')}><Newspaper size={13} /> Daily Briefing</button>
@@ -110,26 +110,14 @@ export default function BrainBriefingAndAutomation({ token }) {
 
       {tab === 'briefing' && <>
         <div className={b.heroActions}>
-          <button className={`${b.inlineBtn} ${b.inlineBtnPrimary}`} disabled={busy} onClick={() => generateBriefing('both')}>Generate Hindi + English Briefing</button>
-          <button className={b.inlineBtn} disabled={busy} onClick={() => generateBriefing('hi')}>Hindi Only</button>
-          <button className={b.inlineBtn} disabled={busy} onClick={() => generateBriefing('en')}>English Only</button>
+          <button className={`${b.inlineBtn} ${b.inlineBtnPrimary}`} disabled={busy} onClick={generateBriefing}>Generate Daily Briefing</button>
         </div>
 
         {latest ? (
-          <div className={b.twoCol}>
-            {(latest.language === 'both' || latest.language === 'en') && (
-              <section className={b.card}>
-                <div className={b.cardHeader}><div><h2>English Briefing ({latest.date})</h2><p>{latest.summary.english.headline}</p></div><span className={`${b.badge} ${b.badgeInfo}`}>EN</span></div>
-                <div className={b.cardBody}><ul className={b.answerList}>{latest.summary.english.points.map((pt, i) => <li key={i}>{pt}</li>)}</ul></div>
-              </section>
-            )}
-            {(latest.language === 'both' || latest.language === 'hi') && (
-              <section className={b.card}>
-                <div className={b.cardHeader}><div><h2>Hindi Briefing ({latest.date})</h2><p>{latest.summary.hindi.headline}</p></div><span className={`${b.badge} ${b.badgeOk}`}>HI</span></div>
-                <div className={b.cardBody}><ul className={b.answerList}>{latest.summary.hindi.points.map((pt, i) => <li key={i}>{pt}</li>)}</ul></div>
-              </section>
-            )}
-          </div>
+          <section className={b.card}>
+            <div className={b.cardHeader}><div><h2>Daily Briefing ({latest.date})</h2><p>{latest.summary.english.headline}</p></div></div>
+            <div className={b.cardBody}><ul className={b.answerList}>{latest.summary.english.points.map((pt, i) => <li key={i}>{pt}</li>)}</ul></div>
+          </section>
         ) : (
           <section className={b.card}><div className={b.cardBody}><p className={styles.helperText}>No daily briefings generated yet. Click above to compile today’s real data summary.</p></div></section>
         )}

@@ -7,6 +7,7 @@ import { handleCosting } from './restaurant-costing.js';
 import { handleOperations } from './restaurant-operations.js';
 import { handleBrain } from './restaurant-brain.js';
 import { handleBrainOps } from './restaurant-brain-ops.js';
+import { handlePublicMenu, handleQr } from './restaurant-qr.js';
 
 const { Pool } = pg;
 const ROLE_CLAIM = 'http://schemas.microsoft.com/ws/2008/06/identity/claims/role';
@@ -147,7 +148,7 @@ function getClientIp(req) {
     'unknown';
 }
 
-async function checkAuthRateLimit(req) {
+async function checkRateLimit(req, scope, limit) {
   const now = new Date();
   const clientKey = createHmac('sha256', jwtKey()).update(getClientIp(req)).digest('hex');
   const result = await getPool().query(
@@ -163,10 +164,12 @@ async function checkAuthRateLimit(req) {
          ELSE "ApiRateLimits"."Count" + 1
        END
      RETURNING "Count"`,
-    [`auth:${clientKey}`, now],
+    [`${scope}:${clientKey}`, now],
   );
-  return result.rows[0].Count <= 10;
+  return result.rows[0].Count <= limit;
 }
+
+const checkAuthRateLimit = req => checkRateLimit(req, 'auth', 10);
 
 async function transaction(callback) {
   const client = await getPool().connect();
@@ -332,6 +335,12 @@ async function handleRestaurant(req, res, path) {
     return send(res, 200, userResponse(result.rows[0]));
   }
 
+  const guest = await handlePublicMenu({
+    method, path, body: readBody(req), pool: getPool(), transaction,
+    allow: (scope, limit) => checkRateLimit(req, scope, limit),
+  });
+  if (guest) return send(res, guest.status, guest.data);
+
   const claims = await requireUser(req, res, false);
   if (!claims) return;
 
@@ -339,7 +348,8 @@ async function handleRestaurant(req, res, path) {
   const operation = await handleOperations(context)
     || await handleCosting(context)
     || await handleBrain(context)
-    || await handleBrainOps(context);
+    || await handleBrainOps(context)
+    || await handleQr(context);
   if (operation) return send(res, operation.status, operation.data);
 
   if (path === 'branches' && method === 'GET') {

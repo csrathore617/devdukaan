@@ -104,7 +104,7 @@ export default function RestaurantBranches({ token }) {
             </tr>)}</tbody>
           </table></div> : <p className={styles.emptyState}>No branches yet. Add your first branch above.</p>}
         </section>
-        <section className={styles.panel}>
+        <section className={`${styles.panel} ${styles.togglePanel}`}>
           <label className={styles.checkLabel}><input type="checkbox" checked={aiEnabled} onChange={toggleAi} disabled={saving} /> Enable Restaurant Brain AI features</label>
           <p className={styles.helperText}>Controls natural-language business Q&amp;A, insight scanning, and automation rules in Control Center.</p>
         </section>

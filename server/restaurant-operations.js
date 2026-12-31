@@ -72,6 +72,7 @@ async function listOrders(db, ownerId, branchId, orderId = null) {
        o."PromisedPrepMinutes" AS "promisedPrepMinutes",
        o."ActualPrepMinutes" AS "actualPrepMinutes",
        o."DelayedAlertSent" AS "delayedAlertSent",
+       o."Source" AS source, o."GuestName" AS "guestName",
        (SELECT json_agg(json_build_object('productId', i."ProductId", 'name', i."ProductName",
            'price', i."UnitPrice", 'quantity', i."Quantity", 'lineTotal', i."LineTotal") ORDER BY i."ProductName")
          FROM "RestaurantOrderItems" i WHERE i."OrderId" = o."Id") AS items
@@ -154,7 +155,7 @@ async function estimatePromisedMinutes(db, ownerId, branchId, lines, settings) {
   return Math.max(5, Math.min(180, Math.round(basePrep + queuePenalty + itemPenalty)));
 }
 
-async function createOrder(db, ownerId, branchId, body) {
+export async function createOrder(db, ownerId, branchId, body) {
   const items = Array.isArray(body?.items) ? body.items : [];
   if (!ORDER_TYPES.includes(body?.orderType)) fail(400, 'Order type is not supported.');
   if (!PAYMENT_METHODS.includes(body?.paymentMethod)) fail(400, 'Payment method is not supported.');
