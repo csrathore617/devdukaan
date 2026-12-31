@@ -8,7 +8,7 @@ import { actorContext, handleOperations } from './restaurant-operations.js';
 import { assertAllowed, handleStaff } from './restaurant-staff.js';
 import { answerWithModel } from './restaurant-llm.js';
 import { handleBrain } from './restaurant-brain.js';
-import { handleBrainOps } from './restaurant-brain-ops.js';
+import { generateBriefing, handleBrainOps, runAutomations } from './restaurant-brain-ops.js';
 import { handlePublicMenu, handleQr } from './restaurant-qr.js';
 
 const { Pool } = pg;
@@ -656,7 +656,7 @@ export async function runScheduledTasks(now = new Date()) {
   for (const owner of owners.rows) {
     try {
       if (!owner.hasBriefing && hour >= (owner.briefingHour ?? 8)) {
-        await transaction(db => generateBriefing(db, owner.id, owner.language));
+        await transaction(db => generateBriefing(db, owner.id));
         done.briefings += 1;
       }
       const run = await transaction(db => runAutomations(db, owner.id, { scheduled: true }));

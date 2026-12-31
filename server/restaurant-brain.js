@@ -629,9 +629,7 @@ async function answerQuestion(db, ownerId, question) {
     }
     explanation = 'Derived directly from pending explainable records in RestaurantBrainRecommendations.';
   } else if (intent === 'unknown') {
-    summary = lang === 'hi'
-      ? 'Is sawaal ka jawab main abhi nahi de sakta. Profit, stock, wastage, sales ya kitchen time ke baare mein poochhiye.'
-      : 'I cannot answer that yet. Ask about profit, stock, wastage, sales or kitchen time.';
+    summary = 'I cannot answer that yet. Ask about profit, stock, wastage, sales or kitchen time.';
     dataStatus = 'insufficient';
   } else {
     const totalRev = round2(branches.reduce((s, b) => s + b.revenue30, 0));
