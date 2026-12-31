@@ -1,0 +1,13 @@
+/* Phone layout shared by the restaurant and admin screens. */
+@media (max-width: 640px) {
+  [data-app-shell] table, [data-app-shell] tbody, [data-app-shell] tr, [data-app-shell] td { display: block; width: 100%; }
+  [data-app-shell] thead { display: none; }
+  [data-app-shell] tr { padding: 10px 0; border-bottom: 1px solid #8a939b33; }
+  [data-app-shell] tbody tr:last-child { border-bottom: 0; }
+  [data-app-shell] table td { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px; min-width: 0 !important; padding: 4px 14px !important; border: 0; font-size: 13px; line-height: 1.45; text-align: right; white-space: normal; overflow-wrap: anywhere; }
+  [data-app-shell] table td::before { content: attr(data-label); margin-right: auto; color: #7c8790; font-size: 11px; font-weight: 700; text-align: left; }
+  [data-app-shell] table td:first-child { display: block; font-size: 14px; font-weight: 700; text-align: left; }
+  [data-app-shell] table td:first-child::before, [data-app-shell] table td[colspan]::before { content: none; }
+  [data-app-shell] table td input:not([type='checkbox']), [data-app-shell] table td select { max-width: 170px; min-height: 36px; font-size: 14px; }
+  [data-app-shell] table td button { min-height: 34px; }
+}

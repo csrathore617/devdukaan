@@ -14,6 +14,7 @@ import BrainTasteAndPromise from './brain/BrainTasteAndPromise';
 import BrainCustomersAndRecovery from './brain/BrainCustomersAndRecovery';
 import BrainBriefingAndAutomation from './brain/BrainBriefingAndAutomation';
 import { useBranchData } from './useBranchData';
+import { useMobileTables } from './useAppShell';
 import styles from './RestaurantApp.module.css';
 import brainStyles from './brain/Brain.module.css';
 
@@ -39,6 +40,15 @@ const brainNavigation = [
 ];
 
 const allNav = [...navigation, ...brainNavigation];
+
+const tabs = [
+  { id: 'overview', label: 'Home', icon: Grid2X2 },
+  { id: 'pos', label: 'Billing', icon: IndianRupee },
+  { id: 'orders', label: 'Orders', icon: ClipboardList },
+  { id: 'kitchen', label: 'Kitchen', icon: ChefHat },
+];
+
+const isNativeApp = () => Boolean(window.Capacitor?.isNativePlatform?.());
 
 const money = amount => new Intl.NumberFormat('en-IN', {
   style: 'currency',
@@ -87,6 +97,8 @@ export function RestaurantWorkspace({ user, token, onLogout }) {
   const [liveCheck, setLiveCheck] = useState(null);
   const [liveEta, setLiveEta] = useState(null);
   const [serverExpenses, setServerExpenses] = useState([]);
+  const shellRef = useRef(null);
+  useMobileTables(shellRef);
   const server = useBranchData(token, user.id, activePage, setNotice);
   // Menu, orders and tax come from the server; expenses sync to server when available.
   const data = {
@@ -329,7 +341,19 @@ export function RestaurantWorkspace({ user, token, onLogout }) {
     }
   }
 
+  // The Android back button goes to the previous screen instead of closing the app.
+  useEffect(() => {
+    const showPreviousPage = event => {
+      setActivePage(event.state?.page || 'overview');
+      setMobileMenuOpen(false);
+      setNotice('');
+    };
+    window.addEventListener('popstate', showPreviousPage);
+    return () => window.removeEventListener('popstate', showPreviousPage);
+  }, []);
+
   function openPage(page) {
+    if (page !== activePage) window.history.pushState({ page }, '');
     setActivePage(page);
     setLastOrder(null);
     setMobileMenuOpen(false);
@@ -337,12 +361,12 @@ export function RestaurantWorkspace({ user, token, onLogout }) {
   }
 
   return (
-    <div className={`${styles.app} ${data.settings.darkMode ? styles.dark : ''}`}>
+    <div ref={shellRef} data-app-shell className={`${styles.app} ${data.settings.darkMode ? styles.dark : ''}`}>
       <aside className={`${styles.sidebar} ${mobileMenuOpen ? styles.sidebarOpen : ''}`}>
-        <a className={styles.brand} href={window.Capacitor?.isNativePlatform?.() ? undefined : '/'}>
+        <div className={styles.brand}>
           <img src="/billbites-logo.svg" alt="" width="38" height="38" />
           <span>{data.settings.name}<small>RESTAURANT POS</small></span>
-        </a>
+        </div>
         <div className={styles.navCaption}>WORKSPACE</div>
         <nav className={styles.nav}>
           {navigation.map(({ id, label, icon: Icon }) => (
@@ -364,9 +388,10 @@ export function RestaurantWorkspace({ user, token, onLogout }) {
           <span className={styles.deviceStatus}><i /> Menu and orders saved online</span>
           <span className={styles.expiryText}>Access until {new Date(user.expiresAtUtc).toLocaleDateString('en-IN')}</span>
           <button className={styles.logoutButton} onClick={onLogout}>Sign out</button>
-          {!window.Capacitor?.isNativePlatform?.() && <a href="/">← Back to DevDukaan</a>}
         </div>
       </aside>
+
+      {mobileMenuOpen && <button className={styles.backdrop} onClick={() => setMobileMenuOpen(false)} aria-label="Close menu" />}
 
       <main className={styles.main}>
         <header className={styles.topbar}>
@@ -379,7 +404,7 @@ export function RestaurantWorkspace({ user, token, onLogout }) {
               {server.branches.map(branch => <option key={branch.id} value={branch.id}>{branch.name}</option>)}
             </select>}
             <span className={styles.todayLabel}>{new Date().toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' })}</span>
-            <button className={styles.profileButton} onClick={() => openPage('settings')} aria-label="Restaurant settings">AR</button>
+            <button className={styles.profileButton} onClick={() => openPage('settings')} aria-label="Restaurant settings">{(user.fullName || 'BB').trim().slice(0, 2).toUpperCase()}</button>
           </div>
         </header>
 
@@ -528,8 +553,18 @@ export function RestaurantWorkspace({ user, token, onLogout }) {
             }))} />
           )}
         </div>
-        <footer className={styles.appFooter}>Menu and orders are saved online · Expenses stay in this browser</footer>
       </main>
+      <nav className={styles.tabBar} aria-label="Main screens">
+        {tabs.map(({ id, label, icon: Icon }) => (
+          <button key={id} className={activePage === id ? styles.tabActive : ''} onClick={() => openPage(id)}>
+            <Icon size={20} strokeWidth={1.8} /><span>{label}</span>
+            {id === 'kitchen' && pendingOrders.length > 0 && <b>{pendingOrders.length}</b>}
+          </button>
+        ))}
+        <button className={tabs.some(tab => tab.id === activePage) ? '' : styles.tabActive} onClick={() => setMobileMenuOpen(true)}>
+          <Menu size={20} strokeWidth={1.8} /><span>More</span>
+        </button>
+      </nav>
       {(lastOrder || data.orders[0]) && <ReceiptPrint order={lastOrder || data.orders[0]} settings={data.settings} />}
 
       {newProductOpen && <Modal title="Add menu item" onClose={() => setNewProductOpen(false)}>
@@ -620,7 +655,7 @@ function StatusBadge({ status }) {
 function OrderList({ orders, onStatus, lastOrder }) {
   return (
     <>
-      <PageHeading eyebrow="BILLING HISTORY" title="Orders" description="Review order totals, payment modes and kitchen progress." action={lastOrder && <button className={styles.secondaryButton} onClick={() => window.print()}><Printer size={16} /> Print last bill</button>} />
+      <PageHeading eyebrow="BILLING HISTORY" title="Orders" description="Review order totals, payment modes and kitchen progress." action={!isNativeApp() && lastOrder && <button className={styles.secondaryButton} onClick={() => window.print()}><Printer size={16} /> Print last bill</button>} />
       <section className={styles.panel}>
         {orders.length ? <div className={styles.tableWrap}><table className={styles.dataTable}>
           <thead><tr><th>Order</th><th>Time</th><th>Type / table</th><th>ETA</th><th>Items</th><th>Payment</th><th>Total</th><th>Status</th><th>Update</th></tr></thead>
@@ -675,7 +710,7 @@ function MenuStock({ products, onAdd, onStock, onToggle }) {
           </tr>)}</tbody>
         </table></div>
       </section>
-      <p className={styles.helperText}>Stock is reduced automatically when an order is placed. This demo tracks finished menu-item quantities, not recipe ingredients.</p>
+      <p className={styles.helperText}>Stock is reduced automatically when an order is placed. Ingredient stock is managed on the Food Rescue screen.</p>
     </>
   );
 }
@@ -707,7 +742,7 @@ function Expenses({ expenses, todayExpenses, onAdd }) {
       <PageHeading eyebrow="CASH FLOW" title="Expenses" description="Record and review daily operating expenses." action={<button className={styles.primaryButton} onClick={onAdd}><Plus size={17} /> Add expense</button>} />
       <div className={styles.metrics}><Metric icon={Wallet} label="Today's expenses" value={money(todayExpenses)} tint="purple" /><Metric icon={CreditCard} label="Entries recorded" value={expenses.length} tint="blue" /></div>
       <section className={styles.panel}>
-        <div className={styles.panelHeading}><div><h2>Expense ledger</h2><p>Expenses recorded on this device</p></div></div>
+        <div className={styles.panelHeading}><div><h2>Expense ledger</h2><p>Daily expense entries</p></div></div>
         {expenses.length ? <div className={styles.tableWrap}><table className={styles.dataTable}>
           <thead><tr><th>Date</th><th>Description</th><th>Category</th><th>Amount</th></tr></thead>
           <tbody>{expenses.map(expense => <tr key={expense.id}><td>{expense.date}</td><td><strong>{expense.title}</strong></td><td>{expense.category}</td><td><strong>{money(expense.amount)}</strong></td></tr>)}</tbody>
@@ -720,10 +755,10 @@ function Expenses({ expenses, todayExpenses, onAdd }) {
 function Settings({ data, onSave, onTheme }) {
   return (
     <>
-      <PageHeading eyebrow="OUTLET CONFIGURATION" title="Settings" description="Set the restaurant identity and the demo billing tax rate." />
+      <PageHeading eyebrow="OUTLET CONFIGURATION" title="Settings" description="Set the restaurant details and the tax rate used on bills." />
       <div className={styles.settingsGrid}>
         <form className={`${styles.panel} ${styles.settingsForm}`} onSubmit={onSave}>
-          <div className={styles.panelHeading}><div><h2>Restaurant details</h2><p>Used in the POS header and local receipts.</p></div></div>
+          <div className={styles.panelHeading}><div><h2>Restaurant details</h2><p>Used in the POS header and on bills.</p></div></div>
           <label>Restaurant name<input name="name" required maxLength="100" defaultValue={data.settings.name} /></label>
           <label>Address<input name="address" maxLength="160" defaultValue={data.settings.address} /></label>
           <div className={styles.formRow}>
@@ -735,9 +770,7 @@ function Settings({ data, onSave, onTheme }) {
         </form>
         <section className={styles.panel}>
           <div className={styles.panelHeading}><div><h2>Appearance</h2><p>Choose the display mode for this device.</p></div></div>
-          <div className={styles.themeRow}><div><strong>Dark mode</strong><small>Applies to this browser only.</small></div><button className={`${styles.switch} ${data.settings.darkMode ? styles.switchOn : ''}`} type="button" onClick={onTheme} role="switch" aria-checked={data.settings.darkMode}><i /></button></div>
-          <div className={styles.securityNote}><Layers3 size={18} /><p>This demo saves data in browser storage. It does not provide user accounts, cloud sync, backups, audit logs or secure multi-device access.</p></div>
-          <div className={styles.securityNote}><Printer size={18} /><p>Use your browser's print dialog for a basic bill. Bluetooth ESC/POS printer support is not configured in this web demo.</p></div>
+          <div className={styles.themeRow}><div><strong>Dark mode</strong><small>Applies to this device only.</small></div><button className={`${styles.switch} ${data.settings.darkMode ? styles.switchOn : ''}`} type="button" onClick={onTheme} role="switch" aria-checked={data.settings.darkMode}><i /></button></div>
         </section>
       </div>
     </>

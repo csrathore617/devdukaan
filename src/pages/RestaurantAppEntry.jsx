@@ -154,7 +154,6 @@ export default function RestaurantAppEntry({ path }) {
         </aside>}
 
         <section className={styles.formPanel}>
-          {!isNativeApp() && <a className={styles.backLink} href="/website"><ArrowLeft size={15} /> DevDukaan website</a>}
           <div className={styles.formContent}>
             <img className={styles.logo} src="/billbites-logo.svg" alt="" width="60" height="60" />
             <h1>{isAdmin ? 'Admin sign in' : isSignup ? 'Create your account' : 'Welcome to BillBites'}</h1>
