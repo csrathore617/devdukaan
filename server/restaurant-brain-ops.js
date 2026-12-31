@@ -505,7 +505,7 @@ async function generateBriefing(db, ownerId) {
        COUNT(*) FILTER (WHERE "DiscountAmount" > "Subtotal" * 0.2)::int AS "highDiscountOrders",
        COALESCE(SUM("RefundAmount"), 0)::float8 AS refunds
      FROM "RestaurantOrders"
-     WHERE "OwnerId" = $1 AND ("CreatedAtUtc" AT TIME ZONE 'UTC')::date = CURRENT_DATE - 1`,
+     WHERE "OwnerId" = $1 AND ("CreatedAtUtc" AT TIME ZONE 'Asia/Kolkata')::date = (NOW() AT TIME ZONE 'Asia/Kolkata')::date - 1`,
     [ownerId],
   );
   const y = yRes.rows[0];
@@ -520,7 +520,7 @@ async function generateBriefing(db, ownerId) {
   )).rows;
 
   const summary = {
-    date: new Date().toISOString().slice(0, 10),
+    date: new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }),
     language: lang,
     channel: settings.briefingChannel,
     dataFreshnessUtc: new Date().toISOString(),
@@ -541,7 +541,7 @@ async function generateBriefing(db, ownerId) {
 
   const saved = (await db.query(
     `INSERT INTO "RestaurantBriefings" ("Id", "OwnerId", "BriefingDate", "Language", "Channel", "SummaryJson", "GeneratedAtUtc")
-     VALUES (gen_random_uuid(), $1, CURRENT_DATE, $2, $3, $4::jsonb, NOW())
+     VALUES (gen_random_uuid(), $1, (NOW() AT TIME ZONE 'Asia/Kolkata')::date, $2, $3, $4::jsonb, NOW())
      ON CONFLICT ("OwnerId", "BriefingDate", "Language")
      DO UPDATE SET "SummaryJson" = EXCLUDED."SummaryJson", "GeneratedAtUtc" = NOW()
      RETURNING "Id" AS id, to_char("BriefingDate", 'YYYY-MM-DD') AS date, "Language" AS language,
@@ -554,7 +554,7 @@ async function generateBriefing(db, ownerId) {
 // ============================================================
 // FEATURE 10: AUTOMATION WORKFLOW ENGINE
 // ============================================================
-async function runAutomations(db, ownerId) {
+export async function runAutomations(db, ownerId, { scheduled = false } = {}) {
   const settings = await getBrainSettings(db, ownerId);
   if (!settings.aiEnabled) fail(403, 'Enable Restaurant Brain AI before running automations.');
   const rules = (await db.query(
@@ -596,6 +596,14 @@ async function runAutomations(db, ownerId) {
     } else {
       summary = `Rule ready for real-time trigger: ${rule.TriggerEvent}.`;
       status = 'Executed';
+    }
+    if (scheduled) {
+      const seen = await db.query(
+        `SELECT 1 FROM "RestaurantAutomationLogs"
+         WHERE "OwnerId" = $1 AND "RuleId" = $2 AND "Summary" = $3 AND "ExecutedAtUtc" > NOW() - INTERVAL '24 hours'`,
+        [ownerId, rule.Id, summary],
+      );
+      if (!triggered || seen.rowCount) continue;
     }
     const log = (await db.query(
       `INSERT INTO "RestaurantAutomationLogs" ("Id", "OwnerId", "RuleId", "TriggerEvent", "Status", "Summary", "PayloadJson")
@@ -703,6 +711,7 @@ export async function handleBrainOps({ method, path, body, ownerId, pool, transa
         if (!TRANSFER_NEXT[t.Status]?.includes(nextStatus)) fail(409, `Cannot move transfer from ${t.Status} to ${nextStatus}.`);
         const safety = typeof body?.foodSafetyVerified === 'boolean' ? body.foodSafetyVerified : t.FoodSafetyVerified;
         if (nextStatus === 'Dispatched') {
+          if (body?.foodSafetyVerified !== true) fail(400, 'Confirm the food safety check before dispatch.');
           const dec = await db.query(
             `UPDATE "RestaurantIngredientStock" SET "Quantity" = "Quantity" - $4, "LastMovedAtUtc" = NOW(), "UpdatedAtUtc" = NOW()
              WHERE "OwnerId" = $1 AND "BranchId" = $2 AND "IngredientId" = $3 AND "Quantity" >= $4`,
@@ -1109,6 +1118,23 @@ export async function handleBrainOps({ method, path, body, ownerId, pool, transa
     if (path === 'brain/automations/run' && method === 'POST') {
       return { status: 200, data: await transaction(db => runAutomations(db, ownerId)) };
     }
+    const decisionMatch = /^brain\/automations\/logs\/([^/]+)$/.exec(path);
+    if (decisionMatch && method === 'PATCH') {
+      const id = decisionMatch[1];
+      if (!uuid.test(id)) fail(404, 'Execution log not found.');
+      if (!['Approved', 'Rejected'].includes(body?.status)) fail(400, 'Choose Approved or Rejected.');
+      await transaction(async db => {
+        const res = await db.query(
+          `UPDATE "RestaurantAutomationLogs" SET "Status" = $1
+           WHERE "Id" = $2 AND "OwnerId" = $3 AND "Status" = 'Awaiting Approval'`,
+          [body.status, id, ownerId],
+        );
+        if (!res.rowCount) fail(409, 'This item is not waiting for approval.');
+        await audit(db, ownerId, null, 'automation.log.decision', `log=${id}; status=${body.status}`);
+      });
+      return { status: 200, data: { status: body.status } };
+    }
+
     const rollbackMatch = /^brain\/automations\/logs\/([^/]+)\/rollback$/.exec(path);
     if (rollbackMatch && method === 'POST') {
       const id = rollbackMatch[1];

@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
 // Products, branch inventory and orders. Mirrors RestaurantOperationsController.cs.
 // Extended with optional discount, transaction charge, CustomerId, and Promise Engine ETA tracking.
 export const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -31,11 +32,15 @@ function productInput(body) {
   return { name, category, price: Math.round(price * 100) / 100, vegetarian: body.vegetarian };
 }
 
+// Set for staff sessions, so that the history shows who acted.
+export const actorContext = new AsyncLocalStorage();
+
 export async function audit(db, ownerId, branchId, action, details) {
+  const actor = actorContext.getStore();
   await db.query(
     `INSERT INTO "AuditEntries" ("Id", "OwnerId", "BranchId", "Action", "Details", "CreatedAtUtc")
      VALUES (gen_random_uuid(), $1, $2, $3, $4, NOW())`,
-    [ownerId, branchId, action, details],
+    [ownerId, branchId, action, actor ? `${details}; by ${actor}` : details],
   );
 }
 
@@ -241,6 +246,32 @@ export async function createOrder(db, ownerId, branchId, body) {
       [order.id, line.productId, line.name, line.price, line.quantity, line.paise / 100],
     );
   }
+  // Take recipe quantities from tracked branch stock. A sale is never blocked by this,
+  // and the amount actually taken is stored so that cancelling returns exactly that.
+  const needed = await db.query(
+    `SELECT r."IngredientId" AS "ingredientId", SUM(r."Quantity" * i."Quantity")::numeric(12, 4) AS quantity
+     FROM "RestaurantOrderItems" i
+     JOIN "RestaurantRecipeItems" r ON r."ProductId" = i."ProductId" AND r."OwnerId" = $2
+     WHERE i."OrderId" = $1 GROUP BY r."IngredientId" ORDER BY r."IngredientId"`,
+    [order.id, ownerId],
+  );
+  for (const need of needed.rows) {
+    const stock = (await db.query(
+      `SELECT "Id" AS id, LEAST("Quantity", $4::numeric) AS used FROM "RestaurantIngredientStock"
+       WHERE "OwnerId" = $1 AND "BranchId" = $2 AND "IngredientId" = $3 FOR UPDATE`,
+      [ownerId, branchId, need.ingredientId, need.quantity],
+    )).rows[0];
+    if (!stock) continue;
+    await db.query(
+      `UPDATE "RestaurantIngredientStock" SET "Quantity" = "Quantity" - $2::numeric, "LastMovedAtUtc" = NOW(),
+         "UpdatedAtUtc" = NOW() WHERE "Id" = $1`,
+      [stock.id, stock.used],
+    );
+    await db.query(
+      `INSERT INTO "RestaurantOrderIngredientUsage" ("OrderId", "IngredientId", "Quantity") VALUES ($1, $2, $3)`,
+      [order.id, need.ingredientId, stock.used],
+    );
+  }
   await audit(db, ownerId, branchId, 'order.created',
     `${order.number}; total=${totalPaise / 100}; discount=${discountPaise / 100}; eta=${promisedPrep}m`);
 
@@ -309,6 +340,12 @@ async function updateOrderStatus(db, ownerId, branchId, orderId, status) {
   }
 
   if (status === 'Cancelled') {
+    await db.query(
+      `UPDATE "RestaurantIngredientStock" s SET "Quantity" = s."Quantity" + u."Quantity", "UpdatedAtUtc" = NOW()
+       FROM "RestaurantOrderIngredientUsage" u
+       WHERE u."OrderId" = $1 AND s."IngredientId" = u."IngredientId" AND s."OwnerId" = $2 AND s."BranchId" = $3`,
+      [orderId, ownerId, branchId],
+    );
     await db.query(
       `UPDATE "RestaurantInventoryItems" i SET "Quantity" = i."Quantity" + o."Quantity", "UpdatedAtUtc" = NOW()
        FROM "RestaurantOrderItems" o

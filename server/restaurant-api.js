@@ -4,7 +4,9 @@ import process from 'node:process';
 import bcrypt from 'bcryptjs';
 import pg from 'pg';
 import { handleCosting } from './restaurant-costing.js';
-import { handleOperations } from './restaurant-operations.js';
+import { actorContext, handleOperations } from './restaurant-operations.js';
+import { assertAllowed, handleStaff } from './restaurant-staff.js';
+import { answerWithModel } from './restaurant-llm.js';
 import { handleBrain } from './restaurant-brain.js';
 import { handleBrainOps } from './restaurant-brain-ops.js';
 import { handlePublicMenu, handleQr } from './restaurant-qr.js';
@@ -56,7 +58,7 @@ function jwtKey() {
   return key;
 }
 
-function signToken({ id, name, email, role, lifetimeSeconds }) {
+function signToken({ id, name, email, role, lifetimeSeconds, staffId }) {
   const now = Math.floor(Date.now() / 1000);
   const claims = {
     iss: process.env.JWT_SETTINGS_ISSUER || DEFAULT_ISSUER,
@@ -68,6 +70,7 @@ function signToken({ id, name, email, role, lifetimeSeconds }) {
     [ID_CLAIM]: String(id),
     [NAME_CLAIM]: name,
     [ROLE_CLAIM]: role,
+    ...(staffId ? { staffId } : {}),
   };
   const header = base64url(JSON.stringify({ alg: 'HS256', typ: 'JWT' }));
   const payload = base64url(JSON.stringify(claims));
@@ -109,6 +112,7 @@ function verifyToken(req) {
     id: claims[ID_CLAIM] || claims.sub,
     name: claims[NAME_CLAIM] || claims.name,
     role: claims[ROLE_CLAIM] || claims.role,
+    staffId: claims.staffId,
   };
 }
 
@@ -202,6 +206,36 @@ async function createRestaurantSession(user) {
   };
 }
 
+// A staff session works on the owner's data with the staff member's permissions.
+async function createStaffSession(staff, owner) {
+  const lifetimeSeconds = 8 * 60 * 60;
+  return {
+    token: signToken({
+      id: owner.id, name: staff.fullName, email: staff.email, role: 'RestaurantUser',
+      staffId: staff.id, lifetimeSeconds,
+    }),
+    tokenExpiresAtUtc: new Date(Date.now() + lifetimeSeconds * 1000).toISOString(),
+    user: staffResponse(staff, owner),
+  };
+}
+
+function staffResponse(staff, owner) {
+  return { ...userResponse(owner), fullName: staff.fullName, email: staff.email, staffRole: staff.role };
+}
+
+async function findStaff(where, value) {
+  const result = await getPool().query(
+    `SELECT s."Id" AS id, s."FullName" AS "fullName", s."Email" AS email, s."PasswordHash" AS "passwordHash",
+       s."Role" AS role, u."Id" AS "ownerId", u."IsActive" AS "isActive",
+       u."CreatedAtUtc" AS "createdAtUtc", u."ExpiresAtUtc" AS "expiresAtUtc"
+     FROM "RestaurantStaff" s JOIN "RestaurantUsers" u ON u."Id" = s."OwnerId"
+     WHERE ${where === 'id' ? 's."Id"' : 's."Email"'} = $1 AND s."IsActive" = TRUE
+       AND u."IsActive" = TRUE AND u."ExpiresAtUtc" > NOW()`,
+    [value],
+  );
+  return result.rows[0];
+}
+
 async function register(req, res) {
   const body = readBody(req);
   const fullName = typeof body?.fullName === 'string' ? body.fullName.trim() : '';
@@ -216,6 +250,9 @@ async function register(req, res) {
   if (!Number.isInteger(trialDays) || trialDays < 1 || trialDays > 365) {
     throw new Error('RESTAURANT_TRIAL_DAYS must be between 1 and 365.');
   }
+
+  const staffEmail = await getPool().query(`SELECT 1 FROM "RestaurantStaff" WHERE "Email" = $1`, [email]);
+  if (staffEmail.rowCount) return error(res, 409, 'An account with this email already exists.');
 
   const passwordHash = await bcrypt.hash(password, 12);
   const expiresAt = new Date(Date.now() + trialDays * 24 * 60 * 60 * 1000);
@@ -253,6 +290,12 @@ async function login(req, res, administrator) {
        FROM "RestaurantUsers" WHERE "Email" = $1`;
   const result = await getPool().query(query, [loginField]);
   const user = result.rows[0];
+  if (!user && !administrator) {
+    const staff = await findStaff('email', loginField);
+    if (staff && await bcrypt.compare(password, staff.passwordHash)) {
+      return send(res, 200, await createStaffSession(staff, { ...staff, id: staff.ownerId }));
+    }
+  }
   if (!user || !(await bcrypt.compare(password, user.passwordHash))) {
     return error(res, 401, 'Invalid username or password.');
   }
@@ -308,6 +351,14 @@ async function requireUser(req, res, administrator) {
       error(res, 401, 'Your restaurant account is inactive or expired.');
       return null;
     }
+    if (claims.staffId) {
+      const staff = await findStaff('id', claims.staffId);
+      if (!staff || staff.ownerId !== claims.id) {
+        error(res, 401, 'Your staff login is disabled.');
+        return null;
+      }
+      claims.staff = staff;
+    }
   }
   return claims;
 }
@@ -332,7 +383,8 @@ async function handleRestaurant(req, res, path) {
        FROM "RestaurantUsers" WHERE "Id" = $1`,
       [claims.id],
     );
-    return send(res, 200, userResponse(result.rows[0]));
+    const owner = result.rows[0];
+    return send(res, 200, claims.staff ? staffResponse(claims.staff, owner) : userResponse(owner));
   }
 
   const guest = await handlePublicMenu({
@@ -345,7 +397,23 @@ async function handleRestaurant(req, res, path) {
   if (!claims) return;
 
   const context = { method, path, body: readBody(req), ownerId: claims.id, pool: getPool(), transaction };
-  const operation = await handleOperations(context)
+  const role = claims.staff?.role;
+  try {
+    assertAllowed(role, method, path, context.body);
+  } catch (cause) {
+    return error(res, cause.status || 403, cause.message);
+  }
+  if (role) actorContext.enterWith(`${claims.staff.email} (${role})`);
+  else actorContext.enterWith(undefined);
+
+  // The language model call runs outside any database transaction.
+  if (path === 'brain/ask' && method === 'POST') {
+    const answer = await handleBrain(context);
+    if (answer.status !== 200) return send(res, answer.status, answer.data);
+    return send(res, 200, await answerWithModel(getPool(), claims.id, answer.data));
+  }
+  const operation = await handleStaff(context)
+    || await handleOperations(context)
     || await handleCosting(context)
     || await handleBrain(context)
     || await handleBrainOps(context)
@@ -572,4 +640,31 @@ export async function handleRestaurantApi(req, res, namespace, pathOverride) {
       : 'Request could not be completed. Check the API database configuration.';
     return error(res, 500, message);
   }
+}
+
+// Daily briefing at each owner's chosen hour (India time) and their enabled automation rules.
+export async function runScheduledTasks(now = new Date()) {
+  const hour = Number(new Intl.DateTimeFormat('en-GB', { hour: '2-digit', hourCycle: 'h23', timeZone: 'Asia/Kolkata' }).format(now));
+  const owners = await getPool().query(
+    `SELECT s."OwnerId" AS id, s."BriefingHour" AS "briefingHour", s."BriefingLanguage" AS language,
+       EXISTS (SELECT 1 FROM "RestaurantBriefings" b WHERE b."OwnerId" = s."OwnerId"
+         AND b."BriefingDate" = (NOW() AT TIME ZONE 'Asia/Kolkata')::date) AS "hasBriefing"
+     FROM "RestaurantSettings" s JOIN "RestaurantUsers" u ON u."Id" = s."OwnerId"
+     WHERE s."AiEnabled" AND u."IsActive" AND u."ExpiresAtUtc" > NOW()`,
+  );
+  const done = { owners: owners.rowCount, briefings: 0, automationLogs: 0, failed: 0 };
+  for (const owner of owners.rows) {
+    try {
+      if (!owner.hasBriefing && hour >= (owner.briefingHour ?? 8)) {
+        await transaction(db => generateBriefing(db, owner.id, owner.language));
+        done.briefings += 1;
+      }
+      const run = await transaction(db => runAutomations(db, owner.id, { scheduled: true }));
+      done.automationLogs += run.results.length;
+    } catch (cause) {
+      done.failed += 1;
+      console.error(`Scheduled tasks failed for owner ${owner.id}:`, cause.message);
+    }
+  }
+  return done;
 }
