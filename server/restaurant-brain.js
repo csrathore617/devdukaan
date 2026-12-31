@@ -19,6 +19,7 @@ export async function getBrainSettings(db, ownerId) {
        COALESCE("KitchenStationCapacity", 4)::int AS "kitchenStationCapacity",
        COALESCE("ActiveKitchenStaff", 2)::int AS "activeKitchenStaff",
        COALESCE("DataSharingConsent", FALSE) AS "dataSharingConsent",
+       "ExternalAiConsent" AS "externalAiConsent",
        "UpdatedAtUtc" AS "updatedAtUtc"
      FROM "RestaurantSettings" WHERE "OwnerId" = $1`,
     [ownerId],
@@ -36,6 +37,7 @@ export async function getBrainSettings(db, ownerId) {
     kitchenStationCapacity: 4,
     activeKitchenStaff: 2,
     dataSharingConsent: false,
+    externalAiConsent: false,
     updatedAtUtc: null,
   };
 }
@@ -496,7 +498,8 @@ function detectIntent(q) {
   if (/(top|suggest|improve|recommendation|sujhav|5|kya kare|better)/i.test(q)) return 'recommendations';
   if (/(eta|delay|late|time|kitchen|prep)/i.test(q)) return 'kitchen_eta';
   if (/(customer|repeat|feedback|complaint|rating)/i.test(q)) return 'customers';
-  return 'overview';
+  if (/(overview|summary|revenue|order|kitne|kitna|business|haal|report)/i.test(q)) return 'overview';
+  return 'unknown';
 }
 
 async function answerQuestion(db, ownerId, question, requestedLang) {
@@ -658,6 +661,11 @@ async function answerQuestion(db, ownerId, question, requestedLang) {
       dataStatus = 'insufficient';
     }
     explanation = 'Derived directly from pending explainable records in RestaurantBrainRecommendations.';
+  } else if (intent === 'unknown') {
+    summary = lang === 'hi'
+      ? 'Is sawaal ka jawab main abhi nahi de sakta. Profit, stock, wastage, sales ya kitchen time ke baare mein poochhiye.'
+      : 'I cannot answer that yet. Ask about profit, stock, wastage, sales or kitchen time.';
+    dataStatus = 'insufficient';
   } else {
     const totalRev = round2(branches.reduce((s, b) => s + b.revenue30, 0));
     const totalOrd = branches.reduce((s, b) => s + b.orders30, 0);
@@ -715,10 +723,12 @@ export async function handleBrain({ method, path, body, ownerId, pool, transacti
       const maxAutoCompensation = num(b.maxAutoCompensation, 0, 100000, curr.maxAutoCompensation);
       const briefingLanguage = ['en', 'hi', 'both'].includes(b.briefingLanguage) ? b.briefingLanguage : curr.briefingLanguage;
       const briefingHour = Number.isInteger(b.briefingHour) && b.briefingHour >= 0 && b.briefingHour <= 23 ? b.briefingHour : curr.briefingHour;
-      const briefingChannel = ['in_app', 'email', 'whatsapp'].includes(b.briefingChannel) ? b.briefingChannel : curr.briefingChannel;
+      const briefingChannel = 'in_app';
       const kitchenStationCapacity = Number.isInteger(b.kitchenStationCapacity) && b.kitchenStationCapacity >= 1 && b.kitchenStationCapacity <= 50 ? b.kitchenStationCapacity : curr.kitchenStationCapacity;
       const activeKitchenStaff = Number.isInteger(b.activeKitchenStaff) && b.activeKitchenStaff >= 1 && b.activeKitchenStaff <= 100 ? b.activeKitchenStaff : curr.activeKitchenStaff;
       const dataSharingConsent = typeof b.dataSharingConsent === 'boolean' ? b.dataSharingConsent : curr.dataSharingConsent;
+
+      const externalAiConsent = typeof b.externalAiConsent === 'boolean' ? b.externalAiConsent : curr.externalAiConsent;
 
       const saved = await transaction(async db => {
         await db.query(
@@ -744,6 +754,7 @@ export async function handleBrain({ method, path, body, ownerId, pool, transacti
             defaultVariableCostPercent, maxAutoCompensation, briefingLanguage, briefingHour,
             briefingChannel, kitchenStationCapacity, activeKitchenStaff, dataSharingConsent],
         );
+        await db.query(`UPDATE "RestaurantSettings" SET "ExternalAiConsent" = $2 WHERE "OwnerId" = $1`, [ownerId, externalAiConsent]);
         await audit(db, ownerId, null, 'brain.settings.updated', `aiEnabled=${aiEnabled}; minMargin=${minMarginPercent}%`);
         return getBrainSettings(db, ownerId);
       });

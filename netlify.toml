@@ -3,6 +3,9 @@
   publish = "dist"
   functions = "netlify/functions"
 
+[functions."restaurant-scheduler"]
+  schedule = "@hourly"
+
 [[redirects]]
   from = "/api/enquiry"
   to = "/.netlify/functions/enquiry"
