@@ -1,4 +1,4 @@
-.page { max-width: 560px; min-height: 100dvh; margin: 0 auto; padding-bottom: 24px; background: #fff; color: #1c2731; font-family: Inter, system-ui, sans-serif; }
+.page { max-width: 560px; min-height: 100vh; min-height: 100dvh; margin: 0 auto; padding-bottom: 24px; background: #fff; color: #1c2731; font-family: Inter, system-ui, sans-serif; }
 .header { padding: 24px 18px; background: #dc5330; color: #fff; text-align: center; }
 .header h1 { margin: 0; font-size: 24px; }
 .header p { margin: 4px 0 0; font-size: 13px; }

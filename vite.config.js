@@ -11,6 +11,9 @@ export default defineConfig(({ mode }) => {
   return {
     define: { __APP_VERSION__: JSON.stringify(appVersion) },
     plugins: [react()],
+    // Many restaurant phones have an old Android WebView. Without this, the build rewrites
+    // media queries as (width<=800px), which those phones ignore, showing the desktop layout.
+    build: { target: ['chrome80', 'safari13'], cssTarget: ['chrome80', 'safari13'] },
     server: {
       proxy: {
         '/api/careerpilot': {

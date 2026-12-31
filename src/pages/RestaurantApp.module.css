@@ -73,7 +73,7 @@
 .sidebarFoot a:hover { color: var(--text); }
 
 .main { width: calc(100% - 250px); min-height: 100vh; margin-left: 250px; }
-.topbar { position: sticky; top: 0; z-index: 10; display: flex; height: 66px; align-items: center; justify-content: space-between; padding: 0 38px; border-bottom: 1px solid var(--line); background: color-mix(in srgb, var(--surface) 94%, transparent); backdrop-filter: blur(12px); }
+.topbar { position: sticky; top: 0; z-index: 10; display: flex; height: 66px; align-items: center; justify-content: space-between; padding: 0 38px; border-bottom: 1px solid var(--line); background: var(--surface); backdrop-filter: blur(12px); }
 .breadcrumb { display: flex; align-items: center; gap: 11px; color: var(--text); font-size: 12px; font-weight: 650; }
 .breadcrumb span, .breadcrumb b { color: var(--muted); font-weight: 450; }
 .topActions { display: flex; align-items: center; gap: 17px; }
