@@ -1,3 +1,4 @@
+/* global __APP_VERSION__ */
 import { useEffect, useState } from 'react';
 import { ArrowDownToLine, ArrowLeft, Eye, EyeOff, LockKeyhole, Mail, User } from 'lucide-react';
 import { clearRestaurantSession, readRestaurantSession, restaurantApiRequest, writeRestaurantSession } from '../services/restaurantApi';
@@ -205,6 +206,7 @@ export default function RestaurantAppEntry({ path }) {
               </button>
             </div>
           </div>
+          {isNativeApp() && <div className={styles.legal}>BillBites version {__APP_VERSION__}</div>}
           {!isNativeApp() && <div className={styles.legal}>© {new Date().getFullYear()} DevDukaan · <a href="/terms">Terms</a> · <a href="/privacy-policy">Privacy</a></div>}
         </section>
       </section>
