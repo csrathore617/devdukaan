@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import {
   Award, BarChart3, Brain, ChefHat, CircleDollarSign, ClipboardList, CreditCard, Grid2X2,
   HeartHandshake, IndianRupee, Layers3, Newspaper, Recycle, ShieldAlert, Store, Menu, Plus, Printer, ReceiptText, Settings2,
-  ShoppingBag, Soup, Wallet, X, Calculator } from 'lucide-react';
+  QrCode, ShoppingBag, Soup, Wallet, X, Calculator } from 'lucide-react';
 import { createRestaurantId, initialRestaurantState, loadRestaurantState, saveRestaurantState } from '../services/restaurantStore';
 import { restaurantApiRequest } from '../services/restaurantApi';
 import RestaurantBranches from './RestaurantBranches';
@@ -15,6 +16,9 @@ import BrainCustomersAndRecovery from './brain/BrainCustomersAndRecovery';
 import BrainBriefingAndAutomation from './brain/BrainBriefingAndAutomation';
 import { useBranchData } from './useBranchData';
 import { useMobileTables } from './useAppShell';
+import RestaurantQr from './RestaurantQr';
+import PrinterDialog from './PrinterDialog';
+import { isNativeApp } from '../services/printer';
 import styles from './RestaurantApp.module.css';
 import brainStyles from './brain/Brain.module.css';
 
@@ -24,6 +28,7 @@ const navigation = [
   { id: 'orders', label: 'Orders', icon: ClipboardList },
   { id: 'kitchen', label: 'Kitchen', icon: ChefHat },
   { id: 'menu', label: 'Menu & Stock', icon: Soup },
+  { id: 'qr', label: 'QR Menu', icon: QrCode },
   { id: 'costing', label: 'Costing', icon: Calculator },
   { id: 'expenses', label: 'Expenses', icon: Wallet },
   { id: 'branches', label: 'Branches', icon: Store },
@@ -47,8 +52,6 @@ const tabs = [
   { id: 'orders', label: 'Orders', icon: ClipboardList },
   { id: 'kitchen', label: 'Kitchen', icon: ChefHat },
 ];
-
-const isNativeApp = () => Boolean(window.Capacitor?.isNativePlatform?.());
 
 const money = amount => new Intl.NumberFormat('en-IN', {
   style: 'currency',
@@ -89,6 +92,8 @@ export function RestaurantWorkspace({ user, token, onLogout }) {
   const [newExpenseOpen, setNewExpenseOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [lastOrder, setLastOrder] = useState(null);
+  const [printOrder, setPrintOrder] = useState(null);
+  const [editProduct, setEditProduct] = useState(null);
   const [busy, setBusy] = useState(false);
   const [discountInput, setDiscountInput] = useState('0');
   const [discountReason, setDiscountReason] = useState('');
@@ -341,6 +346,36 @@ export function RestaurantWorkspace({ user, token, onLogout }) {
     }
   }
 
+  const { reload } = server;
+  useEffect(() => {
+    if (!['overview', 'orders', 'kitchen'].includes(activePage)) return undefined;
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') reload().catch(() => {});
+    }, 15_000);
+    return () => window.clearInterval(timer);
+  }, [activePage, reload]);
+
+  function printBillFor(order) {
+    if (isNativeApp()) {
+      setPrintOrder(order);
+      return;
+    }
+    flushSync(() => setPrintOrder(order));
+    window.print();
+  }
+
+  async function saveProduct(event) {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    await save(base => server.request(`${base}/products/${editProduct.id}`, 'PUT', {
+      name: String(form.get('name')).trim(),
+      category: String(form.get('category')).trim(),
+      price: Number(form.get('price')),
+      vegetarian: form.get('veg') === 'on',
+    }));
+    setEditProduct(null);
+  }
+
   // The Android back button goes to the previous screen instead of closing the app.
   useEffect(() => {
     const showPreviousPage = event => {
@@ -422,6 +457,7 @@ export function RestaurantWorkspace({ user, token, onLogout }) {
               onNavigate={openPage}
             />
           )}
+          {activePage === 'qr' && <RestaurantQr server={server} restaurantName={data.settings.name} onError={setNotice} />}
           {activePage === 'pos' && (
             <section>
                   <PageHeading eyebrow="POINT OF SALE" title="Create an order" description="Tap a menu item to add it to the bill." />
@@ -527,13 +563,13 @@ export function RestaurantWorkspace({ user, token, onLogout }) {
             </section>
           )}
           {activePage === 'orders' && (
-            <OrderList orders={data.orders} onStatus={changeOrderStatus} lastOrder={lastOrder || data.orders[0]} />
+            <OrderList orders={data.orders} onStatus={changeOrderStatus} lastOrder={lastOrder || data.orders[0]} onPrint={printBillFor} />
           )}
           {activePage === 'kitchen' && (
             <Kitchen orders={data.orders.filter(order => ['Pending', 'Preparing'].includes(order.status))} onStatus={changeOrderStatus} />
           )}
           {activePage === 'menu' && (
-            <MenuStock products={data.products} onAdd={() => setNewProductOpen(true)} onStock={updateStock} onToggle={(id, available) => save(base => server.request(`${base}/products/${id}/availability`, 'PUT', { available }))} />
+            <MenuStock products={data.products} onAdd={() => setNewProductOpen(true)} onStock={updateStock} onToggle={(id, available) => save(base => server.request(`${base}/products/${id}/availability`, 'PUT', { available }))} onEdit={setEditProduct} />
           )}
           {activePage === 'expenses' && (
             <Expenses expenses={data.expenses} todayExpenses={todayExpenses} onAdd={() => setNewExpenseOpen(true)} />
@@ -565,7 +601,21 @@ export function RestaurantWorkspace({ user, token, onLogout }) {
           <Menu size={20} strokeWidth={1.8} /><span>More</span>
         </button>
       </nav>
-      {(lastOrder || data.orders[0]) && <ReceiptPrint order={lastOrder || data.orders[0]} settings={data.settings} />}
+      {(printOrder || lastOrder || data.orders[0]) && <ReceiptPrint order={printOrder || lastOrder || data.orders[0]} settings={data.settings} />}
+
+      {printOrder && isNativeApp() && <Modal title={`Print ${printOrder.number}`} onClose={() => setPrintOrder(null)}>
+        <PrinterDialog order={printOrder} settings={data.settings} onDone={() => { setPrintOrder(null); setNotice('Bill sent to the printer.'); }} />
+      </Modal>}
+
+      {editProduct && <Modal title="Edit menu item" onClose={() => setEditProduct(null)}>
+        <form className={styles.form} onSubmit={saveProduct}>
+          <label>Item name<input name="name" required maxLength="120" defaultValue={editProduct.name} /></label>
+          <label>Category<input name="category" required maxLength="60" defaultValue={editProduct.category} /></label>
+          <label>Price (₹)<input name="price" type="number" min="0.01" step="0.01" required defaultValue={editProduct.price} /></label>
+          <label className={styles.checkLabel}><input name="veg" type="checkbox" defaultChecked={editProduct.veg} /> Vegetarian</label>
+          <button className={styles.primaryButton} disabled={busy}>Save changes</button>
+        </form>
+      </Modal>}
 
       {newProductOpen && <Modal title="Add menu item" onClose={() => setNewProductOpen(false)}>
         <form className={styles.form} onSubmit={addProduct}>
@@ -652,15 +702,15 @@ function StatusBadge({ status }) {
   return <span className={`${styles.statusBadge} ${className}`}>{status}</span>;
 }
 
-function OrderList({ orders, onStatus, lastOrder }) {
+function OrderList({ orders, onStatus, lastOrder, onPrint }) {
   return (
     <>
-      <PageHeading eyebrow="BILLING HISTORY" title="Orders" description="Review order totals, payment modes and kitchen progress." action={!isNativeApp() && lastOrder && <button className={styles.secondaryButton} onClick={() => window.print()}><Printer size={16} /> Print last bill</button>} />
+      <PageHeading eyebrow="BILLING HISTORY" title="Orders" description="Review order totals, payment modes and kitchen progress." action={lastOrder && <button className={styles.secondaryButton} onClick={() => onPrint(lastOrder)}><Printer size={16} /> Print last bill</button>} />
       <section className={styles.panel}>
         {orders.length ? <div className={styles.tableWrap}><table className={styles.dataTable}>
-          <thead><tr><th>Order</th><th>Time</th><th>Type / table</th><th>ETA</th><th>Items</th><th>Payment</th><th>Total</th><th>Status</th><th>Update</th></tr></thead>
+          <thead><tr><th>Order</th><th>Time</th><th>Type / table</th><th>ETA</th><th>Items</th><th>Payment</th><th>Total</th><th>Status</th><th>Update</th><th>Bill</th></tr></thead>
           <tbody>{orders.map(order => <tr key={order.id}>
-            <td><strong>{order.number}</strong></td>
+            <td><strong>{order.number}</strong>{order.source === 'QR' && <span className={styles.qrTag}>QR{order.guestName ? ` · ${order.guestName}` : ''}</span>}</td>
             <td>{new Date(order.createdAt).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}</td>
             <td>{order.orderType}{order.table ? ` · Table ${order.table}` : ''}</td>
             <td>{order.promisedPrepMinutes ? `${order.promisedPrepMinutes}m${order.actualPrepMinutes !== null && order.actualPrepMinutes !== undefined ? ` / ${order.actualPrepMinutes}m` : ''}` : '—'}</td>
@@ -669,6 +719,7 @@ function OrderList({ orders, onStatus, lastOrder }) {
             <td><strong>{money(order.total)}</strong>{order.discountAmount > 0 ? <small style={{ display: 'block', color: 'var(--muted)' }}>−{money(order.discountAmount)}</small> : null}</td>
             <td><StatusBadge status={order.status} /></td>
             <td><select className={styles.statusSelect} value={order.status} disabled={order.status === 'Cancelled'} onChange={event => onStatus(order.id, event.target.value)} aria-label={`Update ${order.number} status`}>{['Pending', 'Preparing', 'Ready', 'Served', 'Cancelled'].map(status => <option key={status} disabled={status !== order.status && !allowedNext[order.status]?.includes(status)}>{status}</option>)}</select></td>
+            <td><button className={styles.secondaryButton} onClick={() => onPrint(order)} aria-label={`Print ${order.number}`}><Printer size={15} /> Print</button></td>
           </tr>)}</tbody>
         </table></div> : <EmptyState icon={ReceiptText} title="No bills have been created" text="Orders you place from POS will appear here." />}
       </section>
@@ -682,7 +733,7 @@ function Kitchen({ orders, onStatus }) {
       <PageHeading eyebrow="KITCHEN DISPLAY" title="Kitchen queue" description="Move active tickets through preparation and service." />
       {orders.length ? <div className={styles.kitchenGrid}>{orders.map(order => (
         <article className={styles.kitchenCard} key={order.id}>
-          <header><span><ChefHat size={17} /> {order.number}</span><StatusBadge status={order.status} /></header>
+          <header><span><ChefHat size={17} /> {order.number}{order.source === 'QR' && <span className={styles.qrTag}>QR{order.guestName ? ` · ${order.guestName}` : ''}</span>}</span><StatusBadge status={order.status} /></header>
           <div className={styles.kitchenMeta}>{order.orderType}{order.table ? ` · Table ${order.table}` : ''} <span>{new Date(order.createdAt).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}</span></div>
           <ul>{order.items.map(item => <li key={item.productId}><b>{item.quantity}×</b><span>{item.name}</span></li>)}</ul>
           <div className={styles.kitchenTotal}>Total <b>{money(order.total)}</b></div>
@@ -695,18 +746,19 @@ function Kitchen({ orders, onStatus }) {
   );
 }
 
-function MenuStock({ products, onAdd, onStock, onToggle }) {
+function MenuStock({ products, onAdd, onStock, onToggle, onEdit }) {
   return (
     <>
       <PageHeading eyebrow="CATALOG & INVENTORY" title="Menu and stock" description="Manage menu availability and track on-hand quantities." action={<button className={styles.primaryButton} onClick={onAdd}><Plus size={17} /> Add menu item</button>} />
       <section className={styles.panel}>
         <div className={styles.tableWrap}><table className={styles.dataTable}>
-          <thead><tr><th>Menu item</th><th>Category</th><th>Type</th><th>Price</th><th>Stock on hand</th><th>Availability</th></tr></thead>
+          <thead><tr><th>Menu item</th><th>Category</th><th>Type</th><th>Price</th><th>Stock on hand</th><th>Availability</th><th>Edit</th></tr></thead>
           <tbody>{products.map(product => <tr key={product.id}>
             <td><span className={`${styles.foodMark} ${product.veg ? styles.vegMark : styles.nonVegMark}`}><i /></span><strong className={styles.productName}>{product.name}</strong></td>
             <td>{product.category}</td><td>{product.veg ? 'Veg' : 'Non-veg'}</td>
             <td>{money(product.price)}</td><td><StockInput key={`${product.id}-${product.stock}`} product={product} onSave={value => onStock(product.id, value)} /></td>
             <td><button className={`${styles.availability} ${product.available ? styles.available : styles.unavailable}`} onClick={() => onToggle(product.id, !product.available)}>{product.available ? 'Available' : 'Hidden'}</button></td>
+            <td><button className={styles.secondaryButton} onClick={() => onEdit(product)} aria-label={`Edit ${product.name}`}>Edit</button></td>
           </tr>)}</tbody>
         </table></div>
       </section>

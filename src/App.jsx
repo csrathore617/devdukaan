@@ -23,6 +23,7 @@ import PrivacyPolicy from './pages/PrivacyPolicy';
 import Terms from './pages/Terms';
 import CareerPilot from './pages/CareerPilot';
 import RestaurantApp from './pages/RestaurantAppEntry';
+import QrMenu from './pages/QrMenu';
 
 const PAGE_METADATA = {
   '/': {
@@ -114,6 +115,7 @@ export default function App() {
     };
   }, []);
 
+  if (path.startsWith('/menu/')) return <QrMenu path={path} />;
   if (path === '/privacy-policy') return <PrivacyPolicy />;
   if (path === '/terms') return <Terms />;
   if (isRestaurant) return <RestaurantApp path={path} />;
