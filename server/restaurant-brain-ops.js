@@ -493,16 +493,16 @@ async function readRecovery(db, ownerId) {
 // ============================================================
 // FEATURE 9: AI DAILY BUSINESS BRIEFING (Hindi & English)
 // ============================================================
-export async function generateBriefing(db, ownerId, language) {
+async function generateBriefing(db, ownerId) {
   const settings = await getBrainSettings(db, ownerId);
-  const lang = ['en', 'hi', 'both'].includes(language) ? language : settings.briefingLanguage || 'both';
+  const lang = 'en';
   const branches = await getBranchSnapshots(db, ownerId, settings);
 
   const yRes = await db.query(
     `SELECT COUNT(*) FILTER (WHERE "Status" <> 'Cancelled')::int AS orders,
        COALESCE(SUM("Total") FILTER (WHERE "Status" <> 'Cancelled'), 0)::float8 AS revenue,
        COUNT(*) FILTER (WHERE "Status" = 'Cancelled')::int AS cancelled,
-       COUNT(*) FILTER (WHERE "DiscountAmount" > "Subtotal" * 0.2)::int AS highDiscountOrders,
+       COUNT(*) FILTER (WHERE "DiscountAmount" > "Subtotal" * 0.2)::int AS "highDiscountOrders",
        COALESCE(SUM("RefundAmount"), 0)::float8 AS refunds
      FROM "RestaurantOrders"
      WHERE "OwnerId" = $1 AND ("CreatedAtUtc" AT TIME ZONE 'Asia/Kolkata')::date = (NOW() AT TIME ZONE 'Asia/Kolkata')::date - 1`,
@@ -533,17 +533,6 @@ export async function generateBriefing(db, ownerId, language) {
         `Food wastage (30d logged): ₹${totalWastage}.`,
         `Unusual transactions yesterday: ${y.highDiscountOrders} high-discount order(s), ₹${round2(y.refunds)} refunded.`,
         recs.length ? `Top suggestions: ${recs.map(r => r.title).join('; ')}.` : 'No pending suggestions — scan insights after recording orders.',
-      ],
-    },
-    hindi: {
-      headline: `Kal ka business: ${y.orders} orders · ₹${round2(y.revenue)} bikri`,
-      points: [
-        `Kal ka performance: ${y.orders} orders, ₹${round2(y.revenue)} revenue, ${y.cancelled} cancelled.`,
-        topBranch ? `Top branch (30 din): ${topBranch.name} (₹${topBranch.revenue30}).` : 'Abhi koi branch data nahi hai.',
-        `Inventory warnings: ${lowStockCount} kam stock wale aur ${expiringCount} jald expire hone wale ingredients.`,
-        `Food wastage (30 din): ₹${totalWastage}.`,
-        `Unusual transactions (kal): ${y.highDiscountOrders} high-discount orders, ₹${round2(y.refunds)} refund.`,
-        recs.length ? `Top suggestions: ${recs.map(r => r.title).join('; ')}.` : 'Abhi koi pending suggestion nahi hai.',
       ],
     },
     branches: branches.map(b => ({ name: b.name, revenue30: b.revenue30, marginPercent30: b.marginPercent30, wastage30: b.wastage30, onTimeRate: b.onTimeRate })),
@@ -1066,7 +1055,7 @@ export async function handleBrainOps({ method, path, body, ownerId, pool, transa
       return { status: 200, data: list };
     }
     if (path === 'brain/briefing/generate' && method === 'POST') {
-      return { status: 200, data: await transaction(db => generateBriefing(db, ownerId, body?.language)) };
+      return { status: 200, data: await transaction(db => generateBriefing(db, ownerId)) };
     }
 
     // --- Feature 10: Automation Workflow Engine ---

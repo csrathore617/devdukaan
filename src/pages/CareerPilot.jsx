@@ -409,7 +409,7 @@ function JobDiscovery() {
         return [...byId.values()].sort((first, second) =>
           new Date(second.discoveredAtUtc || 0) - new Date(first.discoveredAtUtc || 0));
       });
-      setNotice(`Adzuna se ${result.jobs.length} job(s) mile. Jobs aapke account mein save kar diye gaye.`);
+      setNotice(`Found ${result.jobs.length} job(s) on Adzuna. They are saved to your account.`);
     } catch (requestError) {
       setError(requestError.message);
     } finally {
@@ -420,7 +420,7 @@ function JobDiscovery() {
   async function handleFindContacts(job) {
     const domain = domains[job.id] || job.companyDomain;
     if (!domain?.trim()) {
-      setError('Company ka verified website domain enter karein. CareerPilot domain guess nahi karega.');
+      setError('Enter the company’s verified website domain. CareerPilot will not guess it.');
       return;
     }
 
@@ -434,8 +434,8 @@ function JobDiscovery() {
       });
       setJobs(current => current.map(item => item.id === job.id ? result : item));
       setNotice(result.contactEmails.length
-        ? `${result.contactEmails.length} sourced generic company email(s) mile. HR/recruiter ka personal email hona guaranteed nahi hai.`
-        : 'Is domain ke liye Hunter ko source-backed generic business email nahi mila.');
+        ? `${result.contactEmails.length} sourced generic company email(s) found. They are not guaranteed to be a recruiter’s personal email.`
+        : 'Hunter found no source-backed generic business email for this domain.');
     } catch (requestError) {
       setError(requestError.message);
     } finally {
@@ -449,15 +449,15 @@ function JobDiscovery() {
         <div>
           <span className={styles.sectionLabel}>PROFILE-BASED JOB SEARCH</span>
           <h2>Job discovery</h2>
-          <p>Adzuna aapke saved profile skills/keywords se jobs search karega aur description mein experience clearly diya ho toh match score mein use karega. Hunter aapke diye hue verified domain par source-backed hiring/recruitment role emails check karega—personal HR contacts ya phone numbers guess nahi honge.</p>
+          <p>Adzuna searches jobs using your saved profile skills and keywords, and uses experience in the match score when a description states it. Hunter checks your verified domain for source-backed hiring emails; personal HR contacts and phone numbers are never guessed.</p>
         </div>
       </div>
       {error && <p className={styles.formError} role="alert">{error}</p>}
       {notice && <p className={styles.formSuccess} role="status">{notice}</p>}
       {status && (!status.adzunaConfigured || !status.hunterConfigured) && (
         <p className={styles.linkedinStatus}>
-          {!status.adzunaConfigured && <>Job search setup pending: API host par <code>Adzuna__AppId</code> aur <code>Adzuna__AppKey</code> configure karein. </>}
-          {!status.hunterConfigured && <>Company email lookup ke liye <code>Hunter__ApiKey</code> configure karein.</>}
+          {!status.adzunaConfigured && <>Job search setup pending: set <code>Adzuna__AppId</code> aur <code>Adzuna__AppKey</code> on the API host. </>}
+          {!status.hunterConfigured && <>Set <code>Hunter__ApiKey</code> to enable company email lookup.</>}
         </p>
       )}
       <form className={styles.jobSearchForm} onSubmit={handleSearch}>
@@ -470,9 +470,9 @@ function JobDiscovery() {
         </button>
       </form>
       {loading ? (
-        <p className={styles.linkedinStatus} aria-live="polite">Saved jobs load ho rahi hain…</p>
+        <p className={styles.linkedinStatus} aria-live="polite">Loading saved jobs…</p>
       ) : jobs.length === 0 ? (
-        <p className={styles.linkedinStatus}>Abhi koi saved job nahi hai. Pehle profile par resume upload karke skills/keywords check karein.</p>
+        <p className={styles.linkedinStatus}>No saved jobs yet. Upload your resume on the profile page and check your skills and keywords first.</p>
       ) : (
         <div className={styles.jobList}>
           {jobs.map(job => (
@@ -632,7 +632,7 @@ function LinkedInIntegration() {
           </button>
           {!connection?.configured && (
             <p className={styles.linkedinStatus}>
-              Login option yahin hai. Connect karne ke liye pehle LinkedIn OpenID Connect app setup aur API configuration zaroori hai.
+              Sign-in is available here. Connecting needs a LinkedIn OpenID Connect app and API configuration first.
             </p>
           )}
         </div>
@@ -706,7 +706,7 @@ function ResumeProfileManager() {
   async function handleUpload(event) {
     event.preventDefault();
     if (!resume) {
-      setError('Pehle PDF, DOC ya DOCX resume choose karein.');
+      setError('Choose a PDF, DOC or DOCX resume first.');
       return;
     }
 
@@ -719,7 +719,7 @@ function ResumeProfileManager() {
       applyProfile(await careerPilotRequest('/resume', { method: 'POST', body }));
       setResume(null);
       if (uploadInputRef.current) uploadInputRef.current.value = '';
-      setNotice('Resume parse ho gaya. Neeche extracted profile check/edit karke Save profile karein.');
+      setNotice('Resume read. Check the details below, edit if needed, then save your profile.');
     } catch (requestError) {
       setError(requestError.message);
     } finally {
@@ -756,7 +756,7 @@ function ResumeProfileManager() {
         body: JSON.stringify(payload),
       });
       applyProfile(result);
-      setNotice('Profile save ho gayi.');
+      setNotice('Profile saved.');
     } catch (requestError) {
       setError(requestError.message);
     } finally {
@@ -772,7 +772,7 @@ function ResumeProfileManager() {
       await careerPilotRequest('/resume', { method: 'DELETE' });
       const result = await careerPilotRequest('/profile');
       applyProfile(result);
-      setNotice('Resume delete kar diya.');
+      setNotice('Resume deleted.');
     } catch (requestError) {
       setError(requestError.message);
     } finally {
@@ -781,11 +781,11 @@ function ResumeProfileManager() {
   }
 
   if (loading) {
-    return <section className={styles.profilePanel} aria-live="polite">Profile load ho rahi hai…</section>;
+    return <section className={styles.profilePanel} aria-live="polite">Loading profile…</section>;
   }
 
   if (!draft) {
-    return <section className={styles.profilePanel}><p className={styles.formError} role="alert">{error || 'Profile load nahi ho payi.'}</p></section>;
+    return <section className={styles.profilePanel}><p className={styles.formError} role="alert">{error || 'Could not load the profile.'}</p></section>;
   }
 
   return (
@@ -793,15 +793,15 @@ function ResumeProfileManager() {
       <div className={styles.profilePanelHeading}>
         <div>
           <span className={styles.sectionLabel}>RESUME &amp; CANDIDATE PROFILE</span>
-          <h2>Apni experience ko apne control mein rakhein.</h2>
-          <p>Resume text se sirf pehchane gaye details prefill honge. Har field aap manually edit kar sakte hain.</p>
+          <h2>Keep control of your experience.</h2>
+          <p>Only details recognised in your resume are filled in. You can edit every field.</p>
         </div>
       </div>
       <form className={styles.resumeUpload} onSubmit={handleUpload}>
         <div className={styles.uploadSymbol}><FileSearch size={20} /></div>
         <div className={styles.uploadCopy}>
-          <strong>{profile?.resumeOriginalFileName || 'Resume upload karein'}</strong>
-          <span>PDF, DOC, DOCX · maximum 10 MB · scanned PDFs ke liye OCR abhi enabled nahi hai</span>
+          <strong>{profile?.resumeOriginalFileName || 'Upload your resume'}</strong>
+          <span>PDF, DOC, DOCX · maximum 10 MB · text recognition for scanned PDFs is not available yet</span>
           {profile?.resumeUploadedAtUtc && <small>Uploaded {new Date(profile.resumeUploadedAtUtc).toLocaleString()}</small>}
         </div>
         <input

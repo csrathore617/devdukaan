@@ -13,7 +13,7 @@ export async function getBrainSettings(db, ownerId) {
        COALESCE("DefaultTransactionFeePercent", 2)::float8 AS "defaultTransactionFeePercent",
        COALESCE("DefaultVariableCostPercent", 8)::float8 AS "defaultVariableCostPercent",
        COALESCE("MaxAutoCompensation", 100)::float8 AS "maxAutoCompensation",
-       COALESCE("BriefingLanguage", 'both') AS "briefingLanguage",
+       'en' AS "briefingLanguage",
        COALESCE("BriefingHour", 8)::int AS "briefingHour",
        COALESCE("BriefingChannel", 'in_app') AS "briefingChannel",
        COALESCE("KitchenStationCapacity", 4)::int AS "kitchenStationCapacity",
@@ -31,7 +31,7 @@ export async function getBrainSettings(db, ownerId) {
     defaultTransactionFeePercent: 2,
     defaultVariableCostPercent: 8,
     maxAutoCompensation: 100,
-    briefingLanguage: 'both',
+    briefingLanguage: 'en',
     briefingHour: 8,
     briefingChannel: 'in_app',
     kitchenStationCapacity: 4,
@@ -483,13 +483,7 @@ async function generateRecommendations(db, ownerId) {
   return { created, count: created.length };
 }
 
-// Hindi + English natural-language question router (real SQL answers, zero hallucination!)
-function detectLanguage(q) {
-  if (/[\u0900-\u097F]/.test(q)) return 'hi';
-  const hinglish = /\b(aaj|kal|kaun|kaunse|kaunsi|kis|kyu|zyada|kam|mahine|kitna|chahiye|mera|mere|behtar|nuksan|profit|wastage|branch|stock|margin|batao)\b/i;
-  return hinglish.test(q) ? 'hi' : 'en';
-}
-
+// Question router: answers come from real SQL figures only.
 function detectIntent(q) {
   if (/(profit|margin|kam ho raha|munafa|earning|contribution|loss)/i.test(q)) return 'profit_margin';
   if (/(stock|purchase|kharid|inventory|expiry|expire|transfer|shortage)/i.test(q)) return 'inventory_stock';
@@ -502,14 +496,13 @@ function detectIntent(q) {
   return 'unknown';
 }
 
-async function answerQuestion(db, ownerId, question, requestedLang) {
+async function answerQuestion(db, ownerId, question) {
   const settings = await getBrainSettings(db, ownerId);
   if (!settings.aiEnabled) fail(403, 'Enable Restaurant Brain AI in Control Center first.');
 
   const q = text(question);
   if (!q || q.length > 500) fail(400, 'Please enter a question (up to 500 characters).');
 
-  const lang = ['hi', 'en'].includes(requestedLang) ? requestedLang : detectLanguage(q);
   const intent = detectIntent(q);
   const branches = await getBranchSnapshots(db, ownerId, settings);
   const costMap = await loadProductCostMap(db, ownerId, settings);
@@ -527,38 +520,28 @@ async function answerQuestion(db, ownerId, question, requestedLang) {
   const hasBranches = branches.length > 0;
 
   if (!hasBranches) {
-    summary = lang === 'hi'
-      ? 'Abhi koi branch add nahi hui hai. Isliye financial data available nahi hai.'
-      : 'No branches have been created yet, so there is no business data to analyze.';
-    explanation = lang === 'hi' ? 'Restaurant Brain kabhi bhi fake numbers invent nahi karta.' : 'Restaurant Brain never invents missing financial figures.';
-    recommendations = [lang === 'hi' ? 'Pehle Branches page par apni branch add karein.' : 'Add your first branch on the Branches page.'];
+    summary = 'No branches have been created yet, so there is no business data to analyze.';
+    explanation = 'Restaurant Brain never invents missing financial figures.';
+    recommendations = ['Add your first branch on the Branches page.'];
     dataStatus = 'insufficient';
   } else if (intent === 'profit_margin') {
     const withMargin = branches.filter(b => b.contributionMargin30 !== null).sort((a, b) => b.contributionMargin30 - a.contributionMargin30);
     const lowProducts = products.filter(p => p.hasRecipe && p.marginPercent < p.minMarginThreshold)
       .sort((a, b) => a.marginPercent - b.marginPercent).slice(0, 5);
     if (!withMargin.length && !lowProducts.length) {
-      summary = lang === 'hi'
-        ? 'Profit/margin calculate karne ke liye abhi recipe costs aur orders dono ki kami hai.'
-        : 'Recipes with ingredient costs and non-cancelled orders are required to calculate profit and contribution margins.';
+      summary = 'Recipes with ingredient costs and non-cancelled orders are required to calculate profit and contribution margins.';
       dataStatus = 'insufficient';
-      recommendations = [lang === 'hi' ? 'Costing page par dishes ki recipes aur ingredient costs add karein.' : 'Add dish recipes and ingredient costs on the Costing page.'];
+      recommendations = ['Add dish recipes and ingredient costs on the Costing page.'];
     } else {
       const top = withMargin[0];
       summary = top
-        ? (lang === 'hi'
-          ? `Pichhle 30 din mein "${top.name}" ka contribution margin sabse zyada hai: ₹${top.contributionMargin30} (${top.marginPercent30}%).`
-          : `"${top.name}" has the highest 30-day contribution margin: ₹${top.contributionMargin30} (${top.marginPercent30}%).`)
-        : (lang === 'hi'
-          ? `${lowProducts.length} dishes apne minimum margin threshold (${settings.minMarginPercent}%) se neeche hain.`
-          : `${lowProducts.length} dish(es) are below your ${settings.minMarginPercent}% minimum margin threshold.`);
+        ? (`"${top.name}" has the highest 30-day contribution margin: ₹${top.contributionMargin30} (${top.marginPercent30}%).`)
+        : (`${lowProducts.length} dish(es) are below your ${settings.minMarginPercent}% minimum margin threshold.`);
       chart = withMargin.map(b => ({ label: b.name, value: b.contributionMargin30, unit: 'INR' }));
       explanation = `Margin = item revenue − (recipe ingredient cost + packaging + ${settings.defaultVariableCostPercent}% variable cost est.) − discount − transaction charge − refund.`;
       confidence = hasOrders ? 'Medium' : 'Low';
-      recommendations = lowProducts.map(p => lang === 'hi'
-        ? `${p.name} ka margin sirf ${p.marginPercent}% hai (cost ₹${p.totalCost} vs price ₹${p.price}). Recipe ya supplier rate check karein.`
-        : `${p.name} is at ${p.marginPercent}% margin (cost ₹${p.totalCost} vs price ₹${p.price}). Review supplier costs or portioning.`);
-      if (!recommendations.length) recommendations = [lang === 'hi' ? 'Sabhi recipe-linked dishes threshold ke upar hain.' : 'All recipe-linked dishes are above your configured threshold.'];
+      recommendations = lowProducts.map(p => `${p.name} is at ${p.marginPercent}% margin (cost ₹${p.totalCost} vs price ₹${p.price}). Review supplier costs or portioning.`);
+      if (!recommendations.length) recommendations = ['All recipe-linked dishes are above your configured threshold.'];
     }
   } else if (intent === 'inventory_stock') {
     const lowRes = await db.query(
@@ -573,9 +556,7 @@ async function answerQuestion(db, ownerId, question, requestedLang) {
       [ownerId],
     );
     if (!lowRes.rowCount) {
-      summary = lang === 'hi'
-        ? 'Kal kitna stock purchase karna chahiye — iske liye abhi Food Rescue mein branch ingredient stock aur daily demand add karna hoga.'
-        : 'To estimate tomorrow’s stock purchases, log branch ingredient stock, minimum levels, and daily demand in Food Rescue.';
+      summary = 'To estimate tomorrow’s stock purchases, log branch ingredient stock, minimum levels, and daily demand in Food Rescue.';
       dataStatus = 'insufficient';
     } else {
       const suggestions = lowRes.rows.map(r => {
@@ -583,10 +564,8 @@ async function answerQuestion(db, ownerId, question, requestedLang) {
         return { ...r, suggestedPurchase: needed };
       }).filter(r => r.suggestedPurchase > 0);
       summary = suggestions.length
-        ? (lang === 'hi'
-          ? `${suggestions.length} ingredients ke liye restock/purchase ki zaroorat hai.`
-          : `${suggestions.length} ingredient(s) need replenishment based on min levels and 2-day demand coverage.`)
-        : (lang === 'hi' ? 'Abhi sabhi tracked ingredients minimum stock ke upar hain.' : 'All tracked ingredients are currently above minimum stock levels.');
+        ? (`${suggestions.length} ingredient(s) need replenishment based on min levels and 2-day demand coverage.`)
+        : ('All tracked ingredients are currently above minimum stock levels.');
       chart = suggestions.slice(0, 6).map(s => ({ label: `${s.ingredient} (${s.branch})`, value: s.suggestedPurchase, unit: s.unit }));
       explanation = 'Suggested purchase = max(minLevel, dailyDemand × 2 days) − currentStock.';
       confidence = 'Medium';
@@ -596,50 +575,42 @@ async function answerQuestion(db, ownerId, question, requestedLang) {
     const sorted = [...branches].sort((a, b) => b.wastage30 - a.wastage30);
     const total = round2(sorted.reduce((s, b) => s + b.wastage30, 0));
     if (total === 0) {
-      summary = lang === 'hi'
-        ? 'Pichhle 30 din mein koi food wastage log nahi hui hai.'
-        : 'No food wastage has been logged in the last 30 days.';
+      summary = 'No food wastage has been logged in the last 30 days.';
       dataStatus = 'insufficient';
-      recommendations = [lang === 'hi' ? 'Food Rescue page par expiry/spoilage logs record karna shuru karein.' : 'Start recording expiry and spoilage events in Food Rescue for wastage tracking.'];
+      recommendations = ['Start recording expiry and spoilage events in Food Rescue for wastage tracking.'];
     } else {
       const top = sorted[0];
-      summary = lang === 'hi'
-        ? `"${top.name}" mein sabse zyada food wastage hui hai: ₹${top.wastage30} (${top.wastageEvents30} events, total ₹${total}).`
-        : `"${top.name}" has the highest food wastage: ₹${top.wastage30} (${top.wastageEvents30} events out of ₹${total} total).`;
+      summary = `"${top.name}" has the highest food wastage: ₹${top.wastage30} (${top.wastageEvents30} events out of ₹${total} total).`;
       chart = sorted.map(b => ({ label: b.name, value: b.wastage30, unit: 'INR' }));
       explanation = 'Sum of EstimatedCost in RestaurantWastageLogs for the past 30 days per branch.';
       confidence = 'High';
-      recommendations = [lang === 'hi' ? `${top.name} ke near-expiry ingredients ko dusri branch mein transfer ya prep par-level kam karein.` : `Review near-expiry batches and lower prep par levels at ${top.name}.`];
+      recommendations = [`Review near-expiry batches and lower prep par levels at ${top.name}.`];
     }
   } else if (intent === 'sales_comparison') {
     const periodRes = await db.query(
       `SELECT
          COALESCE(SUM("Total") FILTER (WHERE "CreatedAtUtc" >= NOW() - INTERVAL '30 days' AND "Status" <> 'Cancelled'), 0)::float8 AS current30,
-         COUNT(*) FILTER (WHERE "CreatedAtUtc" >= NOW() - INTERVAL '30 days' AND "Status" <> 'Cancelled')::int AS currentOrders,
+         COUNT(*) FILTER (WHERE "CreatedAtUtc" >= NOW() - INTERVAL '30 days' AND "Status" <> 'Cancelled')::int AS "currentOrders",
          COALESCE(SUM("Total") FILTER (WHERE "CreatedAtUtc" >= NOW() - INTERVAL '60 days' AND "CreatedAtUtc" < NOW() - INTERVAL '30 days' AND "Status" <> 'Cancelled'), 0)::float8 AS prev30,
-         COUNT(*) FILTER (WHERE "CreatedAtUtc" >= NOW() - INTERVAL '60 days' AND "CreatedAtUtc" < NOW() - INTERVAL '30 days' AND "Status" <> 'Cancelled')::int AS prevOrders
+         COUNT(*) FILTER (WHERE "CreatedAtUtc" >= NOW() - INTERVAL '60 days' AND "CreatedAtUtc" < NOW() - INTERVAL '30 days' AND "Status" <> 'Cancelled')::int AS "prevOrders"
        FROM "RestaurantOrders" WHERE "OwnerId" = $1`,
       [ownerId],
     );
     const p = periodRes.rows[0];
     if (p.currentOrders === 0 && p.prevOrders === 0) {
-      summary = lang === 'hi'
-        ? 'Comparison ke liye pichhle 60 din mein koi orders recorded nahi hain.'
-        : 'There are no recorded orders in the past 60 days to compare month-over-month sales.';
+      summary = 'There are no recorded orders in the past 60 days to compare month-over-month sales.';
       dataStatus = 'insufficient';
     } else {
       const diff = round2(p.current30 - p.prev30);
       const pct = p.prev30 > 0 ? round2((diff / p.prev30) * 100) : null;
-      summary = lang === 'hi'
-        ? `Pichhle 30 din sales ₹${p.current30} (${p.currentOrders} orders) vs usse pehle ₹${p.prev30} (${p.prevOrders} orders)${pct !== null ? ` (${pct >= 0 ? '+' : ''}${pct}%)` : ''}.`
-        : `Last 30 days sales: ₹${p.current30} (${p.currentOrders} orders) vs prior 30 days: ₹${p.prev30} (${p.prevOrders} orders)${pct !== null ? ` (${pct >= 0 ? '+' : ''}${pct}%)` : ''}.`;
+      summary = `Last 30 days sales: ₹${p.current30} (${p.currentOrders} orders) vs prior 30 days: ₹${p.prev30} (${p.prevOrders} orders)${pct !== null ? ` (${pct >= 0 ? '+' : ''}${pct}%)` : ''}.`;
       chart = branches.map(b => ({ label: b.name, value: b.revenue30, unit: 'INR' }));
       explanation = 'Compares sum of non-cancelled RestaurantOrders.Total across two consecutive 30-day UTC windows.';
       confidence = p.prevOrders >= 5 && p.currentOrders >= 5 ? 'High' : 'Low';
       recommendations = [
         pct !== null && pct < 0
-          ? (lang === 'hi' ? 'Orders drop hue hain — delayed orders, low-margin combos aur branch ratings check karein.' : 'Revenue dipped — inspect delayed orders, menu ratings, and discount effectiveness.')
-          : (lang === 'hi' ? 'Business Time Machine mein naye combos simulate karein growth ke liye.' : 'Use Business Time Machine to simulate combo or hour-extension scenarios.'),
+          ? ('Revenue dipped — inspect delayed orders, menu ratings, and discount effectiveness.')
+          : ('Use Business Time Machine to simulate combo or hour-extension scenarios.'),
       ];
     }
   } else if (intent === 'recommendations') {
@@ -649,15 +620,11 @@ async function answerQuestion(db, ownerId, question, requestedLang) {
       [ownerId],
     );
     if (recs.rowCount) {
-      summary = lang === 'hi'
-        ? `Aapke business ke liye ${recs.rowCount} priority AI suggestions ready hain.`
-        : `Here are your top ${recs.rowCount} pending data-backed improvement suggestions.`;
+      summary = `Here are your top ${recs.rowCount} pending data-backed improvement suggestions.`;
       recommendations = recs.rows.map(r => `${r.title}: ${r.action}`);
       confidence = 'Medium';
     } else {
-      summary = lang === 'hi'
-        ? 'Abhi koi pending recommendation nahi hai. Control Center se "Scan Insights" chalayein.'
-        : 'No pending recommendations right now. Click "Generate Insights" in Control Center after adding orders, recipes, or stock.';
+      summary = 'No pending recommendations right now. Click "Generate Insights" in Control Center after adding orders, recipes, or stock.';
       dataStatus = 'insufficient';
     }
     explanation = 'Derived directly from pending explainable records in RestaurantBrainRecommendations.';
@@ -669,22 +636,18 @@ async function answerQuestion(db, ownerId, question, requestedLang) {
   } else {
     const totalRev = round2(branches.reduce((s, b) => s + b.revenue30, 0));
     const totalOrd = branches.reduce((s, b) => s + b.orders30, 0);
-    summary = lang === 'hi'
-      ? `Aapke ${branches.length} branch(es) mein pichhle 30 din mein ${totalOrd} orders aur ₹${totalRev} revenue record hua hai.`
-      : `Across ${branches.length} branch(es), you recorded ${totalOrd} orders and ₹${totalRev} revenue in the last 30 days.`;
+    summary = `Across ${branches.length} branch(es), you recorded ${totalOrd} orders and ₹${totalRev} revenue in the last 30 days.`;
     chart = branches.map(b => ({ label: b.name, value: b.revenue30, unit: 'INR' }));
     explanation = 'Live SQL aggregation across authorized Branches and non-cancelled RestaurantOrders.';
     confidence = totalOrd >= 10 ? 'High' : totalOrd > 0 ? 'Medium' : 'Low';
     recommendations = [
-      lang === 'hi'
-        ? 'Aap poochh sakte hain: "Aaj kis branch ka profit sabse zyada hai?", "Kaunsi branch mein wastage zyada hai?", ya "Kal kitna stock purchase karna chahiye?"'
-        : 'Try asking: "Which branch has the highest profit?", "Which branch has the most wastage?", or "What stock should I buy tomorrow?"',
+      'Try asking: "Which branch has the highest profit?", "Which branch has the most wastage?", or "What stock should I buy tomorrow?"',
     ];
   }
 
   const answer = {
     question: q,
-    language: lang,
+    language: 'en',
     intent,
     summary,
     explanation,
@@ -698,7 +661,7 @@ async function answerQuestion(db, ownerId, question, requestedLang) {
   await db.query(
     `INSERT INTO "RestaurantBrainQueries" ("Id", "OwnerId", "Language", "Question", "Intent", "AnswerJson")
      VALUES (gen_random_uuid(), $1, $2, $3, $4, $5::jsonb)`,
-    [ownerId, lang, q, intent, JSON.stringify(answer)],
+    [ownerId, 'en', q, intent, JSON.stringify(answer)],
   );
   return answer;
 }
@@ -761,7 +724,7 @@ export async function handleBrain({ method, path, body, ownerId, pool, transacti
       return { status: 200, data: saved };
     }
     if (path === 'brain/ask' && method === 'POST') {
-      return { status: 200, data: await transaction(db => answerQuestion(db, ownerId, body?.question, body?.language)) };
+      return { status: 200, data: await transaction(db => answerQuestion(db, ownerId, body?.question)) };
     }
     if (path === 'brain/queries' && method === 'GET') {
       const res = await pool.query(

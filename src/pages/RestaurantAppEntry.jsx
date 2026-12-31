@@ -116,7 +116,7 @@ export default function RestaurantAppEntry({ path }) {
   }
 
   if (loading) {
-    return <main className={styles.loading}><span /><p>Restaurant workspace check ho raha hai…</p></main>;
+    return <main className={styles.loading}><span /><p>Opening your workspace…</p></main>;
   }
 
   if (session?.role === 'Administrator' && user) {

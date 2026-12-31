@@ -16,7 +16,7 @@ export async function careerPilotRequest(path, options = {}) {
   } catch (error) {
     if (error.name === 'AbortError') throw error;
     throw new Error(
-      'CareerPilot API se connection nahi ho pa raha. Backend start karne ke liye `npm run dev:api` chalayein.',
+      'Could not reach the CareerPilot API. Run `npm run dev:api` to start the backend.',
       { cause: error },
     );
   }
