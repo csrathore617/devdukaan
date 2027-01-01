@@ -493,7 +493,7 @@ async function readRecovery(db, ownerId) {
 // ============================================================
 // FEATURE 9: AI DAILY BUSINESS BRIEFING (Hindi & English)
 // ============================================================
-async function generateBriefing(db, ownerId) {
+export async function generateBriefing(db, ownerId) {
   const settings = await getBrainSettings(db, ownerId);
   const lang = 'en';
   const branches = await getBranchSnapshots(db, ownerId, settings);

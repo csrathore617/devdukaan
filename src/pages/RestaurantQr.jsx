@@ -8,7 +8,7 @@ import styles from './RestaurantApp.module.css';
 const siteOrigin = () => (isNativeApp() ? 'https://devdukaan.in' : window.location.origin);
 const escapeHtml = value => value.replace(/[&<>"]/g, char => `&#${char.charCodeAt(0)};`);
 
-export default function RestaurantQr({ server, restaurantName, onError }) {
+export default function RestaurantQr({ server, restaurantName, onError, readOnly }) {
   const [link, setLink] = useState(null);
   const [table, setTable] = useState('');
   const [image, setImage] = useState('');
@@ -19,12 +19,12 @@ export default function RestaurantQr({ server, restaurantName, onError }) {
     let active = true;
     request(`branches/${branchId}/qr`)
       // Guests see the restaurant name from Settings; the default name never replaces one already saved.
-      .then(data => (data.displayName === restaurantName || (data.displayName && restaurantName === 'BillBites')
+      .then(data => (readOnly || data.displayName === restaurantName || (data.displayName && restaurantName === 'BillBites')
         ? data : request(`branches/${branchId}/qr`, 'PUT', { displayName: restaurantName })))
       .then(data => { if (active) setLink({ ...data, branchId }); })
       .catch(error => { if (active) onError(error.message); });
     return () => { active = false; };
-  }, [branchId, request, restaurantName, onError]);
+  }, [branchId, request, restaurantName, onError, readOnly]);
 
   const ready = link?.branchId === branchId;
   const url = ready ? `${siteOrigin()}/menu/${link.token}${table.trim() ? `?table=${encodeURIComponent(table.trim())}` : ''}` : '';
@@ -54,8 +54,8 @@ export default function RestaurantQr({ server, restaurantName, onError }) {
       <div className={styles.pageHeading}><div><span className={styles.eyebrow}>TABLE ORDERING</span><h1>QR Menu</h1><p>Guests scan the code to see the menu and order.</p></div></div>
       {!ready ? <p className={styles.helperText}>{branchId ? 'Creating the QR code…' : 'Add a branch first.'}</p> : (
         <section className={`${styles.panel} ${styles.qrPanel}`}>
-          <label className={styles.checkLabel}><input type="checkbox" checked={link.enabled} onChange={event => update({ enabled: event.target.checked })} /> QR ordering is on</label>
-          <label className={styles.qrField}>Table number (leave empty for takeaway)
+          {!readOnly && <label className={styles.checkLabel}><input type="checkbox" checked={link.enabled} onChange={event => update({ enabled: event.target.checked })} /> QR ordering is on</label>}
+          <label className={styles.qrField}>Table number to print in the QR (guests must enter one if empty)
             <input value={table} onChange={event => setTable(event.target.value)} maxLength="40" inputMode="numeric" />
           </label>
           {link.enabled ? <>
@@ -66,7 +66,7 @@ export default function RestaurantQr({ server, restaurantName, onError }) {
           <div className={styles.qrActions}>
             <button className={styles.primaryButton} disabled={!link.enabled || !image} onClick={() => printPage(`<div style="text-align:center;font-family:sans-serif"><h2>${escapeHtml(caption)}</h2><img src="${image}" style="width:80%;max-width:360px"><p>Scan to order</p></div>`).catch(error => onError(error.message))}><Printer size={16} /> Print QR</button>
             <button className={styles.secondaryButton} disabled={!link.enabled} onClick={() => navigator.clipboard.writeText(url).then(() => onError('Menu link copied.')).catch(() => onError('Could not copy the link.'))}><Copy size={16} /> Copy link</button>
-            <button className={styles.secondaryButton} onClick={() => { if (window.confirm('A new link stops all printed QR codes from working. Create it?')) update({ regenerate: true }); }}><RefreshCw size={16} /> New link</button>
+            {!readOnly && <button className={styles.secondaryButton} onClick={() => { if (window.confirm('A new link stops all printed QR codes from working. Create it?')) update({ regenerate: true }); }}><RefreshCw size={16} /> New link</button>}
           </div>
         </section>
       )}

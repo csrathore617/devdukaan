@@ -3,7 +3,7 @@ import { flushSync } from 'react-dom';
 import {
   Award, BarChart3, Brain, ChefHat, CircleDollarSign, ClipboardList, CreditCard, Grid2X2,
   HeartHandshake, IndianRupee, Layers3, Newspaper, Recycle, ShieldAlert, Store, Menu, Plus, Printer, ReceiptText, Settings2,
-  QrCode, ShoppingBag, Soup, Wallet, X, Calculator } from 'lucide-react';
+  QrCode, ShoppingBag, Soup, Wallet, X, Calculator, Users } from 'lucide-react';
 import { createRestaurantId, initialRestaurantState, loadRestaurantState, saveRestaurantState } from '../services/restaurantStore';
 import { restaurantApiRequest } from '../services/restaurantApi';
 import RestaurantBranches from './RestaurantBranches';
@@ -16,6 +16,9 @@ import BrainCustomersAndRecovery from './brain/BrainCustomersAndRecovery';
 import BrainBriefingAndAutomation from './brain/BrainBriefingAndAutomation';
 import { useBranchData } from './useBranchData';
 import { useMobileTables } from './useAppShell';
+import RestaurantTeam from './RestaurantTeam';
+import BillLines from './BillLines';
+import { combineBill, openBills, roundNumber } from './tableBills';
 import RestaurantQr from './RestaurantQr';
 import PrinterDialog from './PrinterDialog';
 import { isNativeApp } from '../services/printer';
@@ -44,7 +47,14 @@ const brainNavigation = [
   { id: 'automation', label: 'Briefing & Flows', icon: Newspaper },
 ];
 
-const allNav = [...navigation, ...brainNavigation];
+const allNav = [...navigation, ...brainNavigation, { id: 'team', label: 'Team logins', icon: Users }];
+
+// The server enforces these too; here they only hide screens a login cannot use.
+const ROLE_PAGES = {
+  Franchisee: ['overview', 'pos', 'orders', 'kitchen', 'menu', 'qr'],
+  Cashier: ['pos', 'orders', 'kitchen'],
+};
+const canOpen = (role, page) => (ROLE_PAGES[role] ? ROLE_PAGES[role].includes(page) : !(role && page === 'team'));
 
 const tabs = [
   { id: 'overview', label: 'Home', icon: Grid2X2 },
@@ -81,7 +91,8 @@ export function RestaurantWorkspace({ user, token, onLogout }) {
   const [localData, setData] = useState(loaded.state);
   const dataRef = useRef(loaded.state);
   const [notice, setNotice] = useState(loaded.warning);
-  const [activePage, setActivePage] = useState('overview');
+  const role = user.staffRole || '';
+  const [activePage, setActivePage] = useState(role === 'Cashier' ? 'pos' : 'overview');
   const [cart, setCart] = useState([]);
   const [paymentMethod, setPaymentMethod] = useState('Cash');
   const [orderType, setOrderType] = useState('Dine In');
@@ -92,6 +103,7 @@ export function RestaurantWorkspace({ user, token, onLogout }) {
   const [newExpenseOpen, setNewExpenseOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [lastOrder, setLastOrder] = useState(null);
+  const [placedBill, setPlacedBill] = useState(null);
   const [printOrder, setPrintOrder] = useState(null);
   const [editProduct, setEditProduct] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -172,6 +184,9 @@ export function RestaurantWorkspace({ user, token, onLogout }) {
   const taxRate = Math.max(0, Number(data.settings.taxRate) || 0);
   const taxAmount = (cartSubtotal - cartDiscount) * taxRate / 100;
   const cartTotal = Math.max(0, cartSubtotal - cartDiscount) + taxAmount;
+  const tableBill = orderType === 'Dine In'
+    ? openBills(data.orders).find(bill => bill.table?.toLowerCase() === tableNumber.trim().toLowerCase())
+    : undefined;
   const pendingOrders = data.orders.filter(order => ['Pending', 'Preparing'].includes(order.status));
 
   function addToCart(product) {
@@ -235,7 +250,16 @@ export function RestaurantWorkspace({ user, token, onLogout }) {
     setDiscountReason('');
     setSelectedCustomerId('');
     setActivePage('orders');
-    if (saved) setNotice(`Order ${order.number} created${order.promisedPrepMinutes ? ` · ETA ${order.promisedPrepMinutes}m` : ''}.`);
+    setPlacedBill(order);
+    if (saved) setNotice(`Order ${order.number} created · ${money(order.total)}${order.promisedPrepMinutes ? ` · ETA ${order.promisedPrepMinutes}m` : ''}.`);
+  }
+
+  async function payBill(bill, method) {
+    if (!window.confirm(`Table ${bill.table}: received ${money(bill.total)} by ${method}?`)) return;
+    const saved = await save(base => server.request(`${base}/bills/${bill.billId}/pay`, 'PATCH', { paymentMethod: method }));
+    if (!saved) return;
+    setLastOrder({ ...bill, paymentMethod: method });
+    setNotice(`Table ${bill.table} bill paid: ${money(bill.total)} (${method}).`);
   }
 
   function changeOrderStatus(orderId, status) {
@@ -404,21 +428,28 @@ export function RestaurantWorkspace({ user, token, onLogout }) {
         </div>
         <div className={styles.navCaption}>WORKSPACE</div>
         <nav className={styles.nav}>
-          {navigation.map(({ id, label, icon: Icon }) => (
+          {navigation.filter(item => canOpen(role, item.id)).map(({ id, label, icon: Icon }) => (
             <button key={id} className={`${styles.navButton} ${activePage === id ? styles.navActive : ''}`} onClick={() => openPage(id)}>
               <Icon size={18} strokeWidth={1.8} /> <span>{label}</span>
               {id === 'kitchen' && pendingOrders.length > 0 && <b>{pendingOrders.length}</b>}
             </button>
           ))}
         </nav>
-        <div className={styles.navCaption} style={{ marginTop: 18 }}>RESTAURANT BRAIN AI</div>
-        <nav className={styles.nav}>
-          {brainNavigation.map(({ id, label, icon: Icon }) => (
-            <button key={id} className={`${styles.navButton} ${activePage === id ? styles.navActive : ''}`} onClick={() => openPage(id)}>
-              <Icon size={18} strokeWidth={1.8} /> <span>{label}</span>
-            </button>
-          ))}
-        </nav>
+        {!role && <nav className={styles.nav}>
+          <button className={`${styles.navButton} ${activePage === 'team' ? styles.navActive : ''}`} onClick={() => openPage('team')}>
+            <Users size={18} strokeWidth={1.8} /> <span>Team logins</span>
+          </button>
+        </nav>}
+        {brainNavigation.some(item => canOpen(role, item.id)) && <>
+          <div className={styles.navCaption} style={{ marginTop: 18 }}>RESTAURANT BRAIN AI</div>
+          <nav className={styles.nav}>
+            {brainNavigation.map(({ id, label, icon: Icon }) => (
+              <button key={id} className={`${styles.navButton} ${activePage === id ? styles.navActive : ''}`} onClick={() => openPage(id)}>
+                <Icon size={18} strokeWidth={1.8} /> <span>{label}</span>
+              </button>
+            ))}
+          </nav>
+        </>}
         <div className={styles.sidebarFoot}>
           <span className={styles.deviceStatus}><i /> Menu and orders saved online</span>
           <span className={styles.expiryText}>Access until {new Date(user.expiresAtUtc).toLocaleDateString('en-IN')}</span>
@@ -439,14 +470,14 @@ export function RestaurantWorkspace({ user, token, onLogout }) {
               {server.branches.map(branch => <option key={branch.id} value={branch.id}>{branch.name}</option>)}
             </select>}
             <span className={styles.todayLabel}>{new Date().toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' })}</span>
-            <button className={styles.profileButton} onClick={() => openPage('settings')} aria-label="Restaurant settings">{(user.fullName || 'BB').trim().slice(0, 2).toUpperCase()}</button>
+            <button className={styles.profileButton} onClick={() => { if (canOpen(role, 'settings')) openPage('settings'); }} aria-label="Restaurant settings">{(user.fullName || 'BB').trim().slice(0, 2).toUpperCase()}</button>
           </div>
         </header>
 
         <div className={styles.content}>
           {notice && <div className={styles.notice} role="status">{notice}<button onClick={() => setNotice('')} aria-label="Dismiss message"><X size={16} /></button></div>}
-          {!server.branchId && !['branches', 'costing', 'brain', 'profit', 'rescue', 'taste', 'customers', 'automation'].includes(activePage) && <div className={styles.notice}>Add a branch to start billing.<button onClick={() => openPage('branches')}>Add branch</button></div>}
-          {activePage === 'menu' && server.ready && !data.products.length && localData.products.length > 0 && <div className={styles.notice}>The server menu is empty.<button className={styles.secondaryButton} onClick={copyDeviceMenu} disabled={busy}>Copy the {localData.products.length} items on this device</button></div>}
+          {!role && !server.branchId && !['branches', 'costing', 'brain', 'profit', 'rescue', 'taste', 'customers', 'automation'].includes(activePage) && <div className={styles.notice}>Add a branch to start billing.<button onClick={() => openPage('branches')}>Add branch</button></div>}
+          {!role && activePage === 'menu' && server.ready && !data.products.length && localData.products.length > 0 && <div className={styles.notice}>The server menu is empty.<button className={styles.secondaryButton} onClick={copyDeviceMenu} disabled={busy}>Copy the {localData.products.length} items on this device</button></div>}
           {activePage === 'overview' && (
             <Overview
               data={data}
@@ -455,9 +486,11 @@ export function RestaurantWorkspace({ user, token, onLogout }) {
               lowStock={lowStock}
               pendingOrders={pendingOrders}
               onNavigate={openPage}
+              role={role}
             />
           )}
-          {activePage === 'qr' && <RestaurantQr server={server} restaurantName={data.settings.name} onError={setNotice} />}
+          {activePage === 'qr' && <RestaurantQr server={server} restaurantName={data.settings.name} onError={setNotice} readOnly={role === 'Franchisee' || role === 'Cashier'} />}
+          {activePage === 'team' && !role && <RestaurantTeam server={server} onMessage={setNotice} />}
           {activePage === 'pos' && (
             <section>
                   <PageHeading eyebrow="POINT OF SALE" title="Create an order" description="Tap a menu item to add it to the bill." />
@@ -509,9 +542,9 @@ export function RestaurantWorkspace({ user, token, onLogout }) {
                     ))}
                   </div>
                   <div className={styles.orderFields}>
-                    <label>Discount (₹)
+                    {role !== 'Cashier' && role !== 'Franchisee' && <label>Discount (₹)
                       <input type="number" min="0" step="1" value={discountInput} onChange={e => setDiscountInput(e.target.value)} />
-                    </label>
+                    </label>}
                     <label>Customer (opt)
                       <select value={selectedCustomerId} onChange={e => setSelectedCustomerId(e.target.value)}>
                         <option value="">Walk-in guest</option>
@@ -551,6 +584,8 @@ export function RestaurantWorkspace({ user, token, onLogout }) {
                       )}
                     </div>
                   )}
+                  {tableBill && paymentMethod !== 'Due' && <p className={styles.helperText}>Table {tableBill.table} has an unpaid bill of {money(tableBill.total)}. <button type="button" className={styles.textButton} onClick={() => setPaymentMethod('Due')}>Add this order to it</button></p>}
+                  {tableBill && paymentMethod === 'Due' && <p className={styles.helperText}>This order will be added to the unpaid bill of table {tableBill.table} ({money(tableBill.total)}).</p>}
                   <label className={styles.paymentLabel} style={{ marginTop: 8 }}>Payment mode
                     <select value={paymentMethod} onChange={event => setPaymentMethod(event.target.value)}>
                       {['Cash', 'UPI', 'Card', 'Bank transfer', 'Due'].map(method => <option key={method}>{method}</option>)}
@@ -563,13 +598,13 @@ export function RestaurantWorkspace({ user, token, onLogout }) {
             </section>
           )}
           {activePage === 'orders' && (
-            <OrderList orders={data.orders} onStatus={changeOrderStatus} lastOrder={lastOrder || data.orders[0]} onPrint={printBillFor} />
+            <OrderList orders={data.orders} onStatus={changeOrderStatus} lastOrder={lastOrder || data.orders[0]} onPrint={printBillFor} onPay={payBill} busy={busy} />
           )}
           {activePage === 'kitchen' && (
-            <Kitchen orders={data.orders.filter(order => ['Pending', 'Preparing'].includes(order.status))} onStatus={changeOrderStatus} />
+            <Kitchen orders={data.orders.filter(order => ['Pending', 'Preparing'].includes(order.status))} allOrders={data.orders} onStatus={changeOrderStatus} />
           )}
           {activePage === 'menu' && (
-            <MenuStock products={data.products} onAdd={() => setNewProductOpen(true)} onStock={updateStock} onToggle={(id, available) => save(base => server.request(`${base}/products/${id}/availability`, 'PUT', { available }))} onEdit={setEditProduct} />
+            <MenuStock products={data.products} onAdd={() => setNewProductOpen(true)} onStock={updateStock} readOnlyMenu={role === 'Franchisee'} onToggle={(id, available) => save(base => server.request(`${base}/products/${id}/availability`, 'PUT', { available }))} onEdit={setEditProduct} />
           )}
           {activePage === 'expenses' && (
             <Expenses expenses={data.expenses} todayExpenses={todayExpenses} onAdd={() => setNewExpenseOpen(true)} />
@@ -591,7 +626,7 @@ export function RestaurantWorkspace({ user, token, onLogout }) {
         </div>
       </main>
       <nav className={styles.tabBar} aria-label="Main screens">
-        {tabs.map(({ id, label, icon: Icon }) => (
+        {tabs.filter(tab => canOpen(role, tab.id)).map(({ id, label, icon: Icon }) => (
           <button key={id} className={activePage === id ? styles.tabActive : ''} onClick={() => openPage(id)}>
             <Icon size={20} strokeWidth={1.8} /><span>{label}</span>
             {id === 'kitchen' && pendingOrders.length > 0 && <b>{pendingOrders.length}</b>}
@@ -605,6 +640,18 @@ export function RestaurantWorkspace({ user, token, onLogout }) {
 
       {printOrder && isNativeApp() && <Modal title={`Print ${printOrder.number}`} onClose={() => setPrintOrder(null)}>
         <PrinterDialog order={printOrder} settings={data.settings} onDone={() => { setPrintOrder(null); setNotice('Bill sent to the printer.'); }} />
+      </Modal>}
+
+      {placedBill && !printOrder && <Modal title="Order placed" onClose={() => setPlacedBill(null)}>
+        {(() => {
+          const open = openBills(data.orders).find(bill => bill.billId === placedBill.billId);
+          const bill = open || combineBill([placedBill]);
+          return <div className={styles.billCard}>
+            <p>{placedBill.number}{placedBill.table ? ` · Table ${placedBill.table}` : ''}{bill.rounds > 1 ? ` · added to the table bill (${bill.rounds} orders)` : ''}</p>
+            <BillLines bill={bill} money={money} />
+            <button className={styles.primaryButton} onClick={() => { setPlacedBill(null); printBillFor(bill); }}><Printer size={16} /> Print bill</button>
+          </div>;
+        })()}
       </Modal>}
 
       {editProduct && <Modal title="Edit menu item" onClose={() => setEditProduct(null)}>
@@ -654,7 +701,7 @@ function PageHeading({ eyebrow, title, description, action }) {
   );
 }
 
-function Overview({ data, todaySales, todayExpenses, lowStock, pendingOrders, onNavigate }) {
+function Overview({ data, todaySales, todayExpenses, lowStock, pendingOrders, onNavigate, role }) {
   const recentOrders = data.orders.slice(0, 5);
   return (
     <>
@@ -662,7 +709,7 @@ function Overview({ data, todaySales, todayExpenses, lowStock, pendingOrders, on
       <div className={styles.metrics}>
         <Metric icon={CircleDollarSign} label="Today's sales" value={money(todaySales)} tint="orange" />
         <Metric icon={ReceiptText} label="Orders today" value={data.orders.filter(order => order.date === todayKey()).length} tint="blue" />
-        <Metric icon={Wallet} label="Expenses today" value={money(todayExpenses)} tint="purple" />
+        {!role && <Metric icon={Wallet} label="Expenses today" value={money(todayExpenses)} tint="purple" />}
         <Metric icon={Soup} label="Low stock items" value={lowStock} tint="green" />
       </div>
       <div className={styles.dashboardGrid}>
@@ -684,7 +731,7 @@ function Overview({ data, todaySales, todayExpenses, lowStock, pendingOrders, on
           <div className={styles.stockAlert}><span className={styles.alertIcon}><Layers3 size={17} /></span><span><b>{lowStock ? `${lowStock} items need restocking` : 'Stock levels look good'}</b><small>Check menu and inventory</small></span><button onClick={() => onNavigate('menu')} aria-label="Open inventory">→</button></div>
         </section>
       </div>
-      <div className={styles.demoNotice}><BarChart3 size={17} /><span><b>Restaurant Brain AI ready</b> — Open <button className={styles.textButton} onClick={() => onNavigate('brain')}>Control Center</button> for business assistant, Live Profit Guardian, Food Rescue, Taste Consistency, Customer Taste DNA, ETA Promise Engine &amp; Daily Briefings.</span></div>
+      <div className={styles.demoNotice} hidden={Boolean(role)}><BarChart3 size={17} /><span><b>Restaurant Brain AI ready</b> — Open <button className={styles.textButton} onClick={() => onNavigate('brain')}>Control Center</button> for business assistant, Live Profit Guardian, Food Rescue, Taste Consistency, Customer Taste DNA, ETA Promise Engine &amp; Daily Briefings.</span></div>
     </>
   );
 }
@@ -702,15 +749,27 @@ function StatusBadge({ status }) {
   return <span className={`${styles.statusBadge} ${className}`}>{status}</span>;
 }
 
-function OrderList({ orders, onStatus, lastOrder, onPrint }) {
+function OrderList({ orders, onStatus, lastOrder, onPrint, onPay, busy }) {
+  const bills = openBills(orders);
   return (
     <>
       <PageHeading eyebrow="BILLING HISTORY" title="Orders" description="Review order totals, payment modes and kitchen progress." action={lastOrder && <button className={styles.secondaryButton} onClick={() => onPrint(lastOrder)}><Printer size={16} /> Print last bill</button>} />
+      {bills.length > 0 && <div className={styles.billGrid}>
+        {bills.map(bill => <article key={bill.billId} className={`${styles.panel} ${styles.billCard}`}>
+          <h3>Table {bill.table}</h3>
+          <small>Unpaid · {bill.rounds} {bill.rounds > 1 ? 'orders' : 'order'}{bill.guests.length ? ` · ${bill.guests.join(', ')}` : ''}</small>
+          <BillLines bill={bill} money={money} />
+          <div className={styles.billActions}>
+            <button className={styles.secondaryButton} onClick={() => onPrint(bill)}><Printer size={15} /> Print bill</button>
+            {['Cash', 'UPI', 'Card'].map(method => <button key={method} className={styles.secondaryButton} disabled={busy} onClick={() => onPay(bill, method)}>Paid · {method}</button>)}
+          </div>
+        </article>)}
+      </div>}
       <section className={styles.panel}>
         {orders.length ? <div className={styles.tableWrap}><table className={styles.dataTable}>
           <thead><tr><th>Order</th><th>Time</th><th>Type / table</th><th>ETA</th><th>Items</th><th>Payment</th><th>Total</th><th>Status</th><th>Update</th><th>Bill</th></tr></thead>
           <tbody>{orders.map(order => <tr key={order.id}>
-            <td><strong>{order.number}</strong>{order.source === 'QR' && <span className={styles.qrTag}>QR{order.guestName ? ` · ${order.guestName}` : ''}</span>}</td>
+            <td><strong>{order.number}</strong>{roundNumber(order, orders) > 1 && <span className={styles.qrTag}>Add-on</span>}{order.source === 'QR' && <span className={styles.qrTag}>QR{order.guestName ? ` · ${order.guestName}` : ''}</span>}</td>
             <td>{new Date(order.createdAt).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}</td>
             <td>{order.orderType}{order.table ? ` · Table ${order.table}` : ''}</td>
             <td>{order.promisedPrepMinutes ? `${order.promisedPrepMinutes}m${order.actualPrepMinutes !== null && order.actualPrepMinutes !== undefined ? ` / ${order.actualPrepMinutes}m` : ''}` : '—'}</td>
@@ -727,13 +786,13 @@ function OrderList({ orders, onStatus, lastOrder, onPrint }) {
   );
 }
 
-function Kitchen({ orders, onStatus }) {
+function Kitchen({ orders, allOrders, onStatus }) {
   return (
     <>
       <PageHeading eyebrow="KITCHEN DISPLAY" title="Kitchen queue" description="Move active tickets through preparation and service." />
       {orders.length ? <div className={styles.kitchenGrid}>{orders.map(order => (
         <article className={styles.kitchenCard} key={order.id}>
-          <header><span><ChefHat size={17} /> {order.number}{order.source === 'QR' && <span className={styles.qrTag}>QR{order.guestName ? ` · ${order.guestName}` : ''}</span>}</span><StatusBadge status={order.status} /></header>
+          <header><span><ChefHat size={17} /> {order.number}{roundNumber(order, allOrders) > 1 && <span className={styles.qrTag}>Add-on</span>}{order.source === 'QR' && <span className={styles.qrTag}>QR{order.guestName ? ` · ${order.guestName}` : ''}</span>}</span><StatusBadge status={order.status} /></header>
           <div className={styles.kitchenMeta}>{order.orderType}{order.table ? ` · Table ${order.table}` : ''} <span>{new Date(order.createdAt).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}</span></div>
           <ul>{order.items.map(item => <li key={item.productId}><b>{item.quantity}×</b><span>{item.name}</span></li>)}</ul>
           <div className={styles.kitchenTotal}>Total <b>{money(order.total)}</b></div>
@@ -746,19 +805,19 @@ function Kitchen({ orders, onStatus }) {
   );
 }
 
-function MenuStock({ products, onAdd, onStock, onToggle, onEdit }) {
+function MenuStock({ products, onAdd, onStock, onToggle, onEdit, readOnlyMenu }) {
   return (
     <>
-      <PageHeading eyebrow="CATALOG & INVENTORY" title="Menu and stock" description="Manage menu availability and track on-hand quantities." action={<button className={styles.primaryButton} onClick={onAdd}><Plus size={17} /> Add menu item</button>} />
+      <PageHeading eyebrow="CATALOG & INVENTORY" title="Menu and stock" description="Manage menu availability and track on-hand quantities." action={!readOnlyMenu && <button className={styles.primaryButton} onClick={onAdd}><Plus size={17} /> Add menu item</button>} />
       <section className={styles.panel}>
         <div className={styles.tableWrap}><table className={styles.dataTable}>
-          <thead><tr><th>Menu item</th><th>Category</th><th>Type</th><th>Price</th><th>Stock on hand</th><th>Availability</th><th>Edit</th></tr></thead>
+          <thead><tr><th>Menu item</th><th>Category</th><th>Type</th><th>Price</th><th>Stock on hand</th><th>Availability</th>{!readOnlyMenu && <th>Edit</th>}</tr></thead>
           <tbody>{products.map(product => <tr key={product.id}>
             <td><span className={`${styles.foodMark} ${product.veg ? styles.vegMark : styles.nonVegMark}`}><i /></span><strong className={styles.productName}>{product.name}</strong></td>
             <td>{product.category}</td><td>{product.veg ? 'Veg' : 'Non-veg'}</td>
             <td>{money(product.price)}</td><td><StockInput key={`${product.id}-${product.stock}`} product={product} onSave={value => onStock(product.id, value)} /></td>
             <td><button className={`${styles.availability} ${product.available ? styles.available : styles.unavailable}`} onClick={() => onToggle(product.id, !product.available)}>{product.available ? 'Available' : 'Hidden'}</button></td>
-            <td><button className={styles.secondaryButton} onClick={() => onEdit(product)} aria-label={`Edit ${product.name}`}>Edit</button></td>
+            {!readOnlyMenu && <td><button className={styles.secondaryButton} onClick={() => onEdit(product)} aria-label={`Edit ${product.name}`}>Edit</button></td>}
           </tr>)}</tbody>
         </table></div>
       </section>

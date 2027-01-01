@@ -85,16 +85,37 @@ async function placeGuestOrder(db, token, body) {
     fail(400, 'Choose between 1 and 20 of each item, and at most 20 different items.');
   }
   const table = text(body.table).slice(0, 40);
+  const guestName = text(body.guestName).slice(0, 60);
+  if (!table || !guestName) fail(400, 'Enter your table number and name.');
   // Guests cannot set prices, discounts or payment: only items, quantities, table and name.
   const order = await createOrder(db, menu.ownerId, menu.branchId, {
-    orderType: table ? 'Dine In' : 'Takeaway',
+    orderType: 'Dine In',
     tableNumber: table,
     paymentMethod: 'Due',
     items: items.map(item => ({ productId: item.productId, quantity: item.quantity })),
   });
   await db.query(`UPDATE "RestaurantOrders" SET "Source" = 'QR', "GuestName" = $1 WHERE "Id" = $2`,
-    [text(body.guestName).slice(0, 60) || null, order.id]);
-  return { number: order.number, total: order.total, table: order.table, minutes: order.promisedPrepMinutes };
+    [guestName, order.id]);
+  // The whole unpaid bill of the table, without other guests' names.
+  const bill = (await db.query(
+    `SELECT i."ProductName" AS name, i."UnitPrice"::float8 AS price, SUM(i."Quantity")::int AS quantity
+     FROM "RestaurantOrders" o JOIN "RestaurantOrderItems" i ON i."OrderId" = o."Id"
+     WHERE o."OwnerId" = $1 AND o."BranchId" = $2 AND COALESCE(o."BillId", o."Id") = $3
+       AND o."PaymentMethod" = 'Due' AND o."Status" <> 'Cancelled'
+     GROUP BY i."ProductName", i."UnitPrice" ORDER BY i."ProductName"`,
+    [menu.ownerId, menu.branchId, order.billId],
+  )).rows;
+  const totals = (await db.query(
+    `SELECT SUM("TaxAmount")::float8 AS tax, SUM("Total")::float8 AS total, COUNT(*)::int AS orders
+     FROM "RestaurantOrders"
+     WHERE "OwnerId" = $1 AND "BranchId" = $2 AND COALESCE("BillId", "Id") = $3
+       AND "PaymentMethod" = 'Due' AND "Status" <> 'Cancelled'`,
+    [menu.ownerId, menu.branchId, order.billId],
+  )).rows[0];
+  return {
+    number: order.number, total: order.total, table: order.table, minutes: order.promisedPrepMinutes,
+    bill: { items: bill, ...totals },
+  };
 }
 
 // Routes that need no sign-in. Returns null for every other path.

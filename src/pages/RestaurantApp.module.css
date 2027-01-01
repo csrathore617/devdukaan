@@ -73,7 +73,7 @@
 .sidebarFoot a:hover { color: var(--text); }
 
 .main { width: calc(100% - 250px); min-height: 100vh; margin-left: 250px; }
-.topbar { position: sticky; top: 0; z-index: 10; display: flex; height: 66px; align-items: center; justify-content: space-between; padding: 0 38px; border-bottom: 1px solid var(--line); background: color-mix(in srgb, var(--surface) 94%, transparent); backdrop-filter: blur(12px); }
+.topbar { position: sticky; top: 0; z-index: 10; display: flex; height: 66px; align-items: center; justify-content: space-between; padding: 0 38px; border-bottom: 1px solid var(--line); background: var(--surface); backdrop-filter: blur(12px); }
 .breadcrumb { display: flex; align-items: center; gap: 11px; color: var(--text); font-size: 12px; font-weight: 650; }
 .breadcrumb span, .breadcrumb b { color: var(--muted); font-weight: 450; }
 .topActions { display: flex; align-items: center; gap: 17px; }
@@ -320,3 +320,17 @@
   .app { display: block; min-height: 0; background: white; color: black; }
   .receiptPrint { display: block !important; width: 72mm; margin: 0 auto; padding: 0; color: black; font-family: Arial, sans-serif; }
 }
+
+.billLines { display: grid; gap: 7px; width: 100%; font-size: 13px; }
+.billLines div { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.billLines span { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
+.billLines small { color: var(--muted); }
+.billLines b { white-space: nowrap; }
+.billLines .billTotal { border-top: 1px solid currentColor; padding-top: 8px; font-size: 16px; font-weight: 700; }
+.billGrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; margin-bottom: 18px; }
+.billCard { display: flex; flex-direction: column; gap: 10px; padding: 16px; }
+.billCard h3 { margin: 0; }
+.billActions { display: flex; flex-wrap: wrap; gap: 8px; }
+.teamGrid { display: grid; gap: 10px; }
+.teamRow { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; }
+.teamRow small { display: block; color: var(--muted); overflow-wrap: anywhere; }
