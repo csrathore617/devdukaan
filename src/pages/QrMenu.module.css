@@ -23,3 +23,11 @@
 .message { padding: 48px 24px; color: #6f7a83; text-align: center; }
 .error { margin: 14px 18px 0; padding: 12px; border-radius: 10px; background: #fff3f1; color: #a64037; font-size: 14px; }
 .done { display: grid; gap: 6px; padding: 48px 24px; text-align: center; }
+
+.bill { display: grid; gap: 8px; width: 100%; max-width: 360px; margin: 12px auto; text-align: left; }
+.bill h2 { margin: 0; font-size: 16px; }
+.bill div { display: flex; justify-content: space-between; gap: 12px; }
+.bill span { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
+.bill small { opacity: .7; }
+.bill b { white-space: nowrap; }
+.bill .billTotal { border-top: 1px solid currentColor; padding-top: 8px; font-weight: 700; }

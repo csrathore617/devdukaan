@@ -220,13 +220,13 @@ async function createStaffSession(staff, owner) {
 }
 
 function staffResponse(staff, owner) {
-  return { ...userResponse(owner), fullName: staff.fullName, email: staff.email, staffRole: staff.role };
+  return { ...userResponse(owner), fullName: staff.fullName, email: staff.email, staffRole: staff.role, branchId: staff.branchId };
 }
 
 async function findStaff(where, value) {
   const result = await getPool().query(
     `SELECT s."Id" AS id, s."FullName" AS "fullName", s."Email" AS email, s."PasswordHash" AS "passwordHash",
-       s."Role" AS role, u."Id" AS "ownerId", u."IsActive" AS "isActive",
+       s."Role" AS role, s."BranchId" AS "branchId", u."Id" AS "ownerId", u."IsActive" AS "isActive",
        u."CreatedAtUtc" AS "createdAtUtc", u."ExpiresAtUtc" AS "expiresAtUtc"
      FROM "RestaurantStaff" s JOIN "RestaurantUsers" u ON u."Id" = s."OwnerId"
      WHERE ${where === 'id' ? 's."Id"' : 's."Email"'} = $1 AND s."IsActive" = TRUE
@@ -399,7 +399,7 @@ async function handleRestaurant(req, res, path) {
   const context = { method, path, body: readBody(req), ownerId: claims.id, pool: getPool(), transaction };
   const role = claims.staff?.role;
   try {
-    assertAllowed(role, method, path, context.body);
+    assertAllowed(role, method, path, context.body, claims.staff?.branchId);
   } catch (cause) {
     return error(res, cause.status || 403, cause.message);
   }
@@ -424,8 +424,8 @@ async function handleRestaurant(req, res, path) {
     const result = await getPool().query(
       `SELECT "Id" AS id, "OwnerId" AS "ownerId", "Name" AS name, "Address" AS address,
          "IsActive" AS "isActive", "CreatedAtUtc" AS "createdAtUtc"
-       FROM "Branches" WHERE "OwnerId" = $1 ORDER BY "Name"`,
-      [claims.id],
+       FROM "Branches" WHERE "OwnerId" = $1 AND ($2::uuid IS NULL OR "Id" = $2::uuid) ORDER BY "Name"`,
+      [claims.id, role === 'Franchisee' ? claims.staff.branchId : null],
     );
     return send(res, 200, result.rows);
   }

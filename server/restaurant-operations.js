@@ -4,6 +4,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 export const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const ORDER_TYPES = ['Dine In', 'Takeaway', 'Home Delivery', 'Online Order'];
 const PAYMENT_METHODS = ['Cash', 'UPI', 'Card', 'Bank transfer', 'Due'];
+const OPEN_BILL_HOURS = 6; // an unpaid table bill older than this is not added to
 const NEXT_STATUS = {
   Pending: ['Preparing', 'Cancelled'],
   Preparing: ['Ready', 'Cancelled'],
@@ -77,7 +78,7 @@ async function listOrders(db, ownerId, branchId, orderId = null) {
        o."PromisedPrepMinutes" AS "promisedPrepMinutes",
        o."ActualPrepMinutes" AS "actualPrepMinutes",
        o."DelayedAlertSent" AS "delayedAlertSent",
-       o."Source" AS source, o."GuestName" AS "guestName",
+       o."Source" AS source, o."GuestName" AS "guestName", COALESCE(o."BillId", o."Id") AS "billId",
        (SELECT json_agg(json_build_object('productId', i."ProductId", 'name', i."ProductName",
            'price', i."UnitPrice", 'quantity', i."Quantity", 'lineTotal', i."LineTotal") ORDER BY i."ProductName")
          FROM "RestaurantOrderItems" i WHERE i."OrderId" = o."Id") AS items
@@ -160,6 +161,24 @@ async function estimatePromisedMinutes(db, ownerId, branchId, lines, settings) {
   return Math.max(5, Math.min(180, Math.round(basePrep + queuePenalty + itemPenalty)));
 }
 
+// Closes a table bill: every unpaid order on it gets the payment mode used.
+async function payBill(db, ownerId, branchId, billId, paymentMethod) {
+  if (!PAYMENT_METHODS.includes(paymentMethod) || paymentMethod === 'Due') fail(400, 'Choose Cash, UPI, Card or Bank transfer.');
+  const paid = await db.query(
+    `UPDATE "RestaurantOrders" o SET "PaymentMethod" = $4::varchar,
+       "TransactionCharge" = CASE WHEN $4::varchar = 'Cash' THEN 0 ELSE ROUND(o."Total" * COALESCE(
+         (SELECT "DefaultTransactionFeePercent" FROM "RestaurantSettings" WHERE "OwnerId" = $1), 2) / 100, 2) END
+     WHERE o."OwnerId" = $1 AND o."BranchId" = $2 AND COALESCE(o."BillId", o."Id") = $3
+       AND o."PaymentMethod" = 'Due' AND o."Status" <> 'Cancelled'
+     RETURNING o."Total"::float8 AS total`,
+    [ownerId, branchId, billId, paymentMethod],
+  );
+  if (!paid.rowCount) fail(409, 'This bill is already paid or was not found.');
+  const total = paid.rows.reduce((sum, row) => sum + Math.round(row.total * 100), 0) / 100;
+  await audit(db, ownerId, branchId, 'bill.paid', `orders=${paid.rowCount}; total=${total}; ${paymentMethod}`);
+  return { total, orders: paid.rowCount };
+}
+
 export async function createOrder(db, ownerId, branchId, body) {
   const items = Array.isArray(body?.items) ? body.items : [];
   if (!ORDER_TYPES.includes(body?.orderType)) fail(400, 'Order type is not supported.');
@@ -227,17 +246,31 @@ export async function createOrder(db, ownerId, branchId, body) {
   const txChargePaise = feeApplies ? Math.round((totalPaise * setting.feePct) / 100) : 0;
   const promisedPrep = await estimatePromisedMinutes(db, ownerId, branchId, lines, setting);
 
+  // An unpaid dine-in order joins the bill already open for that table.
+  let billId = null;
+  if (table && body.paymentMethod === 'Due') {
+    await db.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`bill:${branchId}:${table.toLowerCase()}`]);
+    billId = (await db.query(
+      `SELECT COALESCE("BillId", "Id") AS id FROM "RestaurantOrders"
+       WHERE "OwnerId" = $1 AND "BranchId" = $2 AND LOWER("TableNumber") = LOWER($3) AND "OrderType" = 'Dine In'
+         AND "PaymentMethod" = 'Due' AND "Status" <> 'Cancelled'
+         AND "CreatedAtUtc" > NOW() - ($4 * INTERVAL '1 hour')
+       ORDER BY "CreatedAtUtc" DESC LIMIT 1`,
+      [ownerId, branchId, table, OPEN_BILL_HOURS],
+    )).rows[0]?.id ?? null;
+  }
+
   const order = (await db.query(
     `INSERT INTO "RestaurantOrders" ("Id", "OwnerId", "BranchId", "OrderNumber", "OrderType", "TableNumber",
        "PaymentMethod", "Status", "Subtotal", "TaxRate", "TaxAmount", "Total",
-       "DiscountAmount", "DiscountReason", "TransactionCharge", "CustomerId", "PromisedPrepMinutes", "CreatedAtUtc")
+       "DiscountAmount", "DiscountReason", "TransactionCharge", "CustomerId", "PromisedPrepMinutes", "CreatedAtUtc", "BillId")
      SELECT g.id, $1, $2, 'DD-' || to_char(NOW() AT TIME ZONE 'UTC', 'YYYYMMDD') || '-' || upper(left(replace(g.id::text, '-', ''), 8)),
-       $3, $4, $5, 'Pending', $6, $7, $8, $9, $10, $11, $12, $13, $14, NOW()
+       $3, $4, $5, 'Pending', $6, $7, $8, $9, $10, $11, $12, $13, $14, NOW(), COALESCE($15::uuid, g.id)
      FROM (SELECT gen_random_uuid() AS id) g
      RETURNING "Id" AS id, "OrderNumber" AS number`,
     [ownerId, branchId, body.orderType, table || null, body.paymentMethod,
       subtotalPaise / 100, taxRate, taxPaise / 100, totalPaise / 100,
-      discountPaise / 100, discountReason, txChargePaise / 100, customerId, promisedPrep],
+      discountPaise / 100, discountReason, txChargePaise / 100, customerId, promisedPrep, billId],
   )).rows[0];
   for (const line of lines) {
     await db.query(
@@ -360,7 +393,7 @@ async function updateOrderStatus(db, ownerId, branchId, orderId, status) {
 
 // Returns null when the path is not a products or orders route.
 export async function handleOperations({ method, path, body, ownerId, pool, transaction }) {
-  const match = /^branches\/([^/]+)\/(products|orders)(?:\/([^/]+))?(?:\/(inventory|availability|status))?$/.exec(path);
+  const match = /^branches\/([^/]+)\/(products|orders|bills)(?:\/([^/]+))?(?:\/(inventory|availability|status|pay))?$/.exec(path);
   if (!match) return null;
   const [, branchId, resource, id, action = ''] = match;
 
@@ -370,7 +403,7 @@ export async function handleOperations({ method, path, body, ownerId, pool, tran
       `SELECT "IsActive" AS active FROM "Branches" WHERE "Id" = $1 AND "OwnerId" = $2`,
       [branchId, ownerId],
     );
-    if (!branch.rowCount || (!branch.rows[0].active && action !== 'status')) fail(404, 'Branch was not found.');
+    if (!branch.rowCount || (!branch.rows[0].active && !['status', 'pay'].includes(action))) fail(404, 'Branch was not found.');
 
     let data;
     if (resource === 'products' && !id && method === 'GET') {
@@ -385,6 +418,8 @@ export async function handleOperations({ method, path, body, ownerId, pool, tran
       data = await transaction(db => createOrder(db, ownerId, branchId, body));
     } else if (resource === 'orders' && id && method === 'PATCH' && action === 'status') {
       data = await transaction(db => updateOrderStatus(db, ownerId, branchId, id, body?.status));
+    } else if (resource === 'bills' && id && method === 'PATCH' && action === 'pay') {
+      data = await transaction(db => payBill(db, ownerId, branchId, id, body?.paymentMethod));
     } else {
       fail(404, 'API endpoint was not found.');
     }

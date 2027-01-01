@@ -34,6 +34,10 @@ export default function QrMenu({ path }) {
 
   async function placeOrder(event) {
     event.preventDefault();
+    if (!table.trim() || !guestName.trim()) {
+      setError('Enter your table number and name.');
+      return;
+    }
     setSending(true);
     setError('');
     try {
@@ -58,8 +62,17 @@ export default function QrMenu({ path }) {
         <section className={styles.done}>
           <h1>Order placed ✓</h1>
           <p>Order number <b>{placed.number}</b></p>
-          {placed.table && <p>Table {placed.table}</p>}
-          <p>Total <b>{money(placed.total)}</b> — please pay at the counter.</p>
+          <p>Table {placed.table}</p>
+          <div className={styles.bill}>
+            <h2>Your table bill</h2>
+            {placed.bill.items.map(item => (
+              <div key={`${item.name}-${item.price}`}><span>{item.name}<small>{item.quantity} × {money(item.price)}</small></span><b>{money(item.price * item.quantity)}</b></div>
+            ))}
+            <div><span>Tax</span><b>{money(placed.bill.tax)}</b></div>
+            <div className={styles.billTotal}><span>Total</span><b>{money(placed.bill.total)}</b></div>
+          </div>
+          {placed.bill.orders > 1 && <p>This order was added to your earlier bill.</p>}
+          <p>Please pay at the counter.</p>
           {placed.minutes && <p>Ready in about {placed.minutes} minutes.</p>}
           <button className={styles.primary} onClick={() => setPlaced(null)}>Order more</button>
         </section>
@@ -96,8 +109,8 @@ export default function QrMenu({ path }) {
       {count > 0 && (
         <form className={styles.checkout} onSubmit={placeOrder}>
           <div className={styles.fields}>
-            <input value={table} onChange={event => setTable(event.target.value)} placeholder="Table number" maxLength="40" aria-label="Table number" />
-            <input value={guestName} onChange={event => setGuestName(event.target.value)} placeholder="Your name" maxLength="60" aria-label="Your name" />
+            <input value={table} onChange={event => setTable(event.target.value)} placeholder="Table number *" maxLength="40" aria-label="Table number" required />
+            <input value={guestName} onChange={event => setGuestName(event.target.value)} placeholder="Your name *" maxLength="60" aria-label="Your name" required />
           </div>
           <div className={styles.totals}><span>{count} items · tax {money(tax)}</span><b>{money(subtotal + tax)}</b></div>
           <button className={styles.primary} disabled={sending}>{sending ? 'Sending…' : 'Place order'}</button>
