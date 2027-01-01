@@ -3,6 +3,13 @@
   publish = "dist"
   functions = "netlify/functions"
 
+# The Android app reads this to offer updates.
+[[headers]]
+  for = "/downloads/version.json"
+  [headers.values]
+    Access-Control-Allow-Origin = "*"
+    Cache-Control = "no-cache"
+
 [functions."restaurant-scheduler"]
   schedule = "@hourly"
 
