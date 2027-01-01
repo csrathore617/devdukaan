@@ -50,12 +50,13 @@ export default function RestaurantAppEntry({ path }) {
           setSessionError('');
         }
       } catch (error) {
-        if (active) {
-          clearRestaurantSession();
-          setSession(null);
-          setUser(null);
-          setSessionError(error.message);
-        }
+        if (!active) return;
+        setSessionError(error.message);
+        // Only a refused sign-in ends the session. A weak network or a server hiccup does not.
+        if (error.status !== 401) return;
+        clearRestaurantSession();
+        setSession(null);
+        setUser(null);
         if (interval) window.clearInterval(interval);
       } finally {
         if (active) setLoading(false);
@@ -84,8 +85,8 @@ export default function RestaurantAppEntry({ path }) {
     const payload = administrator
       ? { userName: form.get('userName'), password: form.get('password') }
       : mode === 'signup'
-        ? { fullName: form.get('fullName'), email: form.get('email'), password: form.get('password') }
-        : { email: form.get('email'), password: form.get('password') };
+        ? { fullName: form.get('fullName'), email: form.get('email'), password: form.get('password'), app: isNativeApp() }
+        : { email: form.get('email'), password: form.get('password'), app: isNativeApp() };
 
     setSessionError('');
     setLoading(true);
@@ -125,6 +126,17 @@ export default function RestaurantAppEntry({ path }) {
   }
   if (session?.role === 'RestaurantUser' && user) {
     return <RestaurantWorkspace user={user} token={session.token} onLogout={signOut} />;
+  }
+
+  // Signed in, but the server could not be reached yet.
+  if (session && !user) {
+    return (
+      <main className={styles.loading}>
+        <p role="alert">{sessionError || 'Could not open your workspace.'}</p>
+        <button type="button" className={styles.submitButton} style={{ padding: '0 24px' }} onClick={() => { setLoading(true); setSession({ ...session }); }}>Try again</button>
+        <button type="button" className={styles.submitButton} style={{ padding: '0 24px' }} onClick={signOut}>Sign out</button>
+      </main>
+    );
   }
 
   const isAdmin = mode === 'admin';
